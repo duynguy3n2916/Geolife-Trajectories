@@ -1,4 +1,4 @@
-# Deploy strategy: canary cho Lambda tra cứu bằng alias có trọng số (bước C của kế hoạch CP2).
+# Deploy strategy: canary cho Lambda tra cứu bằng alias có trọng số.
 #
 # Cách hoạt động:
 #   - Lambda tra cứu bật publish: mỗi lần đổi code hoặc cấu hình sinh một bản cố định (version 1, 2, 3...).
@@ -63,7 +63,7 @@ resource "aws_lambda_alias" "live" {
   }
 }
 
-# Quyền cho API Gateway gọi alias live (quyền cũ apigw-invoke trên function gốc vẫn giữ, vô hại).
+# Quyền cho API Gateway gọi alias live (API chỉ gọi qua alias, không gọi thẳng function).
 resource "aws_lambda_permission" "apigw_live" {
   statement_id  = "apigw-invoke-live"
   action        = "lambda:InvokeFunction"

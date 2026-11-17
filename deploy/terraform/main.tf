@@ -1,9 +1,9 @@
-# Hạ tầng AWS của Home/Office, viết bằng Terraform.
-# Thay cho deploy/batch/deploy.ps1, deploy/batch/setup_async.ps1 và phần hạ tầng của deploy/lookup/deploy.ps1.
+# Hạ tầng chính của Home/Office: Lambda batch, Lambda tra cứu, API Gateway và quyền IAM.
+# Canary (alias live) ở canary.tf, alarm và ngân sách ở monitoring.tf.
 #
 # Terraform KHÔNG quản lý (chỉ đọc, hoặc để ngoài hẳn):
 #   - bucket S3 (dữ liệu GPS, params, kết quả): chỉ đọc bằng "data", nên Terraform không thể xoá hay tạo lại;
-#   - kho ECR và image: build trong CloudShell (deploy/batch/build_bundle.ps1 + cloudshell_build.sh);
+#   - kho ECR và image: build trong CloudShell (batch/build_bundle.ps1 + cloudshell_build.sh);
 #   - dữ liệu trên S3 (upload_data.ps1, upload_params.ps1, results/_default.json, kết quả batch).
 
 locals {
@@ -13,7 +13,7 @@ locals {
   # Quyền ghi log CloudWatch, gắn cho cả hai role.
   basic_exec_policy = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
 
-  # Cho phép dịch vụ Lambda "đóng vai" role (giống deploy/lambda-trust.json).
+  # Cho phép dịch vụ Lambda "đóng vai" role (dùng cho cả hai role).
   lambda_trust = jsonencode({
     Version = "2012-10-17"
     Statement = [{
@@ -38,7 +38,7 @@ data "aws_ecr_repository" "lambda" {
 
 # Image hiện tại của tag v1. Dùng mã băm (digest) của image thay cho tag:
 # build lại image trong CloudShell rồi chạy `terraform apply` là Lambda tự chuyển sang image mới.
-# Nếu chưa có image, bước plan báo lỗi ngay (giống kiểm tra đầu deploy/batch/deploy.ps1).
+# Nếu chưa có image, bước plan báo lỗi ngay.
 data "aws_ecr_image" "batch" {
   repository_name = data.aws_ecr_repository.lambda.name
   image_tag       = var.image_tag
@@ -172,7 +172,7 @@ resource "aws_iam_role_policy" "lookup_read" {
 # Nén handler.py thành zip (handler.py nằm ở gốc file zip). Sửa handler.py rồi `terraform apply` là code mới được đưa lên.
 data "archive_file" "lookup" {
   type        = "zip"
-  source_file = "${path.module}/../lookup/handler.py"
+  source_file = "${path.module}/../../api/handler.py"
   output_path = "${path.module}/build/lookup.zip"
 }
 
@@ -247,11 +247,3 @@ resource "aws_apigatewayv2_stage" "default" {
   }
 }
 
-# Cho API Gateway quyền gọi Lambda tra cứu.
-resource "aws_lambda_permission" "apigw" {
-  statement_id  = "apigw-invoke"
-  action        = "lambda:InvokeFunction"
-  function_name = aws_lambda_function.lookup.function_name
-  principal     = "apigateway.amazonaws.com"
-  source_arn    = "${aws_apigatewayv2_api.main.execution_arn}/*/*"
-}

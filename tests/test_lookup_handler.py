@@ -321,3 +321,77 @@ def test_canary_off_when_canary_model_is_base(monkeypatch):
     for u in USERS[:20]:
         code, body, hd = call_full(h, event(u, ADMIN))
         assert code == 200 and body["model_version"] == "heuristic-v1" and hd["X-Canary"] == "false"
+
+
+# ---------- Log theo model (EMF) cho dashboard ----------
+
+def emf_lines(capsys):
+    """Các dòng log lookup_request (JSON) mà handler đã in ra."""
+    out = []
+    for ln in capsys.readouterr().out.splitlines():
+        try:
+            d = json.loads(ln)
+        except ValueError:
+            continue
+        if d.get("event") == "lookup_request":
+            out.append(d)
+    return out
+
+
+def test_emf_one_line_per_request(h, capsys):
+    call(h, event("153", {"sub": "abc", "custom:geolife_id": "153"}))
+    (d,) = emf_lines(capsys)
+    assert d["ModelVersion"] == "dbscan-v2" and d["Canary"] == "false" and d["Status"] == "200"
+    assert d["user_id"] == "153" and d["status"] == 200 and d["code"] is None and d["Requests"] == 1
+    assert d["LatencyMs"] >= 0
+    cw = d["_aws"]["CloudWatchMetrics"]
+    assert cw[0]["Namespace"] == "HomeOffice/Lookup"
+    assert cw[0]["Dimensions"] == [["ModelVersion", "Canary"], ["ModelVersion", "Status"]]
+    assert cw[0]["Metrics"] == [{"Name": "Requests", "Unit": "Count"}]
+    assert cw[1]["Dimensions"] == [["ModelVersion"]] and cw[1]["Metrics"][0]["Name"] == "LatencyMs"
+    # mọi dimension phải là trường cấp ngoài cùng, dạng chuỗi (luật của EMF)
+    for directive in cw:
+        for dims in directive["Dimensions"]:
+            assert all(isinstance(d[k], str) for k in dims)
+    assert "lat" not in json.dumps(d) and "lon" not in json.dumps(d)  # không ghi toạ độ
+
+
+def test_emf_canary_and_status(monkeypatch, capsys):
+    h = canary_handler(monkeypatch, 100)
+    call(h, event("999", ADMIN))
+    (d,) = emf_lines(capsys)
+    assert d["ModelVersion"] == "heuristic-v1" and d["Canary"] == "true" and d["Status"] == "404"
+    assert d["code"] == "user_not_found"
+
+
+def test_emf_counts_per_model(monkeypatch, capsys):
+    """Canary 50%: số dòng log theo model khớp số user nhận model đó."""
+    h = canary_handler(monkeypatch, 50)
+    want = sum(h.user_bucket(u) < 50 for u in USERS)
+    for u in USERS:
+        call(h, event(u, ADMIN))
+    lines = emf_lines(capsys)
+    assert len(lines) == len(USERS)
+    assert sum(d["ModelVersion"] == "heuristic-v1" and d["Canary"] == "true" for d in lines) == want
+    assert sum(d["ModelVersion"] == "dbscan-v2" and d["Canary"] == "false" for d in lines) == len(USERS) - want
+
+
+def test_emf_logged_on_simulated_error(monkeypatch, capsys):
+    h = load_handler(monkeypatch, "jwt", CANARY_MODEL="heuristic-v1", CANARY_PERCENT="100", CANARY_SIMULATE_ERROR="1")
+    with pytest.raises(RuntimeError):
+        call(h, event("153", ADMIN))
+    (d,) = emf_lines(capsys)
+    assert d["Status"] == "500" and d["ModelVersion"] == "heuristic-v1" and d["Canary"] == "true"
+
+
+def test_emf_forbidden_and_invalid_user(h, capsys):
+    call(h, event("002", {"sub": "abc", "custom:geolife_id": "153"}))
+    call(h, event("bad id!", ADMIN))
+    a, b = emf_lines(capsys)
+    assert a["Status"] == "403" and a["ModelVersion"] == "dbscan-v2" and a["code"] == "forbidden"
+    assert b["Status"] == "422" and b["ModelVersion"] == "none" and b["user_id"] is None
+
+
+def test_emf_not_logged_for_health(h, capsys):
+    h.lambda_handler({"routeKey": "GET /health"}, None)
+    assert emf_lines(capsys) == []

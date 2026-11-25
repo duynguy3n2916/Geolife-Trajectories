@@ -32,8 +32,9 @@ Lỗi trả JSON {"code", "message"} theo schema Error của api/openapi.yaml. K
 Log theo model: mỗi request tra cứu ghi MỘT dòng JSON dạng Embedded Metric Format (EMF), event "lookup_request":
     model_version, canary, user_id, status, code, latency_ms. CloudWatch tự đổi dòng này thành metric (không cần gọi
     PutMetricData) trong namespace METRIC_NAMESPACE (mặc định "HomeOffice/Lookup"):
-        Requests  (Count) theo [ModelVersion, Canary] và [ModelVersion, Status]
-        LatencyMs (ms)    theo [ModelVersion]
+        Requests (Count) theo [ModelVersion, Canary] và [ModelVersion, Status]
+    latency_ms chỉ là trường trong log (không làm metric): Lambda tra cứu không chạy model, chỉ đọc file trên S3, nên
+    thời gian gần như không đổi theo model; latency tổng đã có ở metric Duration của AWS/Lambda.
     user_id chỉ là trường trong log (không làm dimension, để số metric không tăng theo số người dùng);
     tra theo user dùng Logs Insights: filter event = "lookup_request" and user_id = "153".
     Request lỗi trước khi biết model (user_id sai, sai đường dẫn) có ModelVersion = "none". /health không ghi.
@@ -182,7 +183,7 @@ def log_request(info: dict, status: int, code: str | None, latency_ms: float) ->
     """Ghi một dòng EMF cho một request tra cứu. CloudWatch Logs đọc khối "_aws" và tạo metric theo model.
 
     Hai dimension set cho Requests: [ModelVersion, Canary] (đếm theo model, tách canary) và [ModelVersion, Status]
-    (tỉ lệ 200 / 404 / 500 theo model). LatencyMs chỉ theo [ModelVersion] để ít metric (mỗi metric tốn phí).
+    (tỉ lệ 200 / 404 / 500 theo model). Chỉ một metric để ít metric tính phí; latency_ms để trong log cho Logs Insights.
     """
     model = info.get("version") or "none"
     canary = bool(info.get("canary"))
@@ -192,13 +193,11 @@ def log_request(info: dict, status: int, code: str | None, latency_ms: float) ->
             "CloudWatchMetrics": [
                 {"Namespace": METRIC_NAMESPACE, "Dimensions": [["ModelVersion", "Canary"], ["ModelVersion", "Status"]],
                  "Metrics": [{"Name": "Requests", "Unit": "Count"}]},
-                {"Namespace": METRIC_NAMESPACE, "Dimensions": [["ModelVersion"]],
-                 "Metrics": [{"Name": "LatencyMs", "Unit": "Milliseconds"}]},
             ],
         },
         "event": "lookup_request",
         "ModelVersion": model, "Canary": "true" if canary else "false", "Status": str(status),
-        "Requests": 1, "LatencyMs": round(latency_ms, 2),
+        "Requests": 1, "latency_ms": round(latency_ms, 2),
         "model_version": model, "canary": canary, "user_id": info.get("user"), "status": status, "code": code,
         "requested_model": info.get("requested"),
     }

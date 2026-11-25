@@ -1,8 +1,9 @@
 # CP3: dashboard CloudWatch + alarm latency.
-#   - 1 dashboard "home-office": API, Lambda tra cứu, request theo model (canary), Lambda batch (sync/async), DLQ,
-#     cold start, trạng thái alarm.
-#   - Hàng "theo model" đọc metric EMF namespace HomeOffice/Lookup (Requests theo ModelVersion+Canary / ModelVersion+Status,
-#     LatencyMs theo ModelVersion) và log lookup_request (Logs Insights). Chỉ có số liệu sau khi apply code log mới.
+#   - 1 dashboard "home-office" (13 ô): API, Lambda tra cứu, request theo model (canary), Lambda batch (sync/async), DLQ,
+#     trạng thái alarm. Mỗi ô trả lời một câu hỏi; đã bỏ 3 ô trùng hoặc khó đọc (25/11/2026): latency theo model
+#     (Lambda tra cứu không chạy model nên không khác nhau), % canary (đã thấy ở ô số request + bảng), cold start mỗi giờ.
+#   - Hàng "theo model" đọc metric EMF namespace HomeOffice/Lookup (Requests theo ModelVersion+Canary / ModelVersion+Status)
+#     và log lookup_request (Logs Insights).
 #   - 3 alarm mới (cùng gửi về SNS home-office-alerts trong monitoring.tf):
 #       home-office-lookup-latency-p95  Lambda tra cứu chậm (p95 Duration)
 #       home-office-batch-slow          một lần chạy batch quá lâu
@@ -34,7 +35,6 @@ locals {
   model_ns         = "HomeOffice/Lookup"
   search_by_canary = "{${local.model_ns},ModelVersion,Canary} MetricName=\"Requests\""
   search_by_status = "{${local.model_ns},ModelVersion,Status} MetricName=\"Requests\""
-  search_latency   = "{${local.model_ns},ModelVersion} MetricName=\"LatencyMs\""
 }
 
 # ---- Alarm mới ----
@@ -139,7 +139,7 @@ resource "aws_cloudwatch_dashboard" "main" {
       },
       # Hàng 2: Lambda tra cứu
       {
-        type = "metric", x = 0, y = 9, width = 8, height = 6
+        type = "metric", x = 0, y = 9, width = 12, height = 6
         properties = {
           title = "Tra cứu: thời gian chạy Lambda (ms)", region = var.region, view = "timeSeries", period = 60
           metrics = [
@@ -151,7 +151,7 @@ resource "aws_cloudwatch_dashboard" "main" {
         }
       },
       {
-        type = "metric", x = 8, y = 9, width = 8, height = 6
+        type = "metric", x = 12, y = 9, width = 12, height = 6
         properties = {
           title = "Tra cứu: số lần gọi, lỗi, bị từ chối", region = var.region, view = "timeSeries", stat = "Sum", period = 300
           metrics = [
@@ -161,57 +161,31 @@ resource "aws_cloudwatch_dashboard" "main" {
           ]
         }
       },
-      {
-        type = "log", x = 16, y = 9, width = 8, height = 6
-        properties = {
-          title = "Tra cứu: cold start mỗi giờ (từ log REPORT)", region = var.region, view = "timeSeries"
-          query = "SOURCE '/aws/lambda/${local.lookup_name}' | filter @type = \"REPORT\" | stats count(*) as request, count(@initDuration) as cold_start by bin(1h)"
-        }
-      },
       # Hàng 3: theo model (log EMF từ Lambda tra cứu)
       {
-        type = "metric", x = 0, y = 15, width = 8, height = 6
+        type = "metric", x = 0, y = 15, width = 12, height = 6
         properties = {
           title   = "Theo model: số request (tách canary)", region = var.region, view = "timeSeries", stacked = true, period = 60
           metrics = [[{ expression = "SEARCH('${local.search_by_canary}', 'Sum', 60)", id = "e1" }]]
         }
       },
       {
-        type = "metric", x = 8, y = 15, width = 8, height = 6
+        type = "metric", x = 12, y = 15, width = 12, height = 6
         properties = {
           title   = "Theo model: status (200 / 403 / 404 / 500)", region = var.region, view = "timeSeries", stacked = true, period = 300
           metrics = [[{ expression = "SEARCH('${local.search_by_status}', 'Sum', 300)", id = "e1" }]]
         }
       },
       {
-        type = "metric", x = 16, y = 15, width = 8, height = 6
-        properties = {
-          title   = "Theo model: thời gian xử lý p95 (ms, đo trong handler)", region = var.region, view = "timeSeries", period = 60
-          metrics = [[{ expression = "SEARCH('${local.search_latency}', 'p95', 60)", id = "e1" }]]
-        }
-      },
-      {
-        type = "metric", x = 0, y = 21, width = 8, height = 6
-        properties = {
-          title = "Theo model: % request đi vào canary", region = var.region, view = "timeSeries", period = 300
-          yAxis = { left = { min = 0, max = 100 } }
-          metrics = [
-            [{ expression = "SUM(SEARCH('${local.search_by_canary} Canary=\"true\"', 'Sum', 300))", id = "c", visible = false }],
-            [{ expression = "SUM(SEARCH('${local.search_by_canary}', 'Sum', 300))", id = "t", visible = false }],
-            [{ expression = "100 * FILL(c, 0) / t", id = "p", label = "% canary" }],
-          ]
-        }
-      },
-      {
-        type = "log", x = 8, y = 21, width = 16, height = 6
+        type = "log", x = 0, y = 21, width = 24, height = 5
         properties = {
           title = "Theo model: bảng tổng (Logs Insights, theo khoảng thời gian đang chọn)", region = var.region, view = "table"
-          query = "SOURCE '/aws/lambda/${local.lookup_name}' | filter event = \"lookup_request\" | stats count(*) as request, count_distinct(user_id) as so_user, avg(LatencyMs) as ms_tb by model_version, canary, status | sort request desc"
+          query = "SOURCE '/aws/lambda/${local.lookup_name}' | filter event = \"lookup_request\" | stats count(*) as request, count_distinct(user_id) as so_user, avg(latency_ms) as ms_tb by model_version, canary, status | sort request desc"
         }
       },
       # Hàng 4: Lambda batch
       {
-        type = "metric", x = 0, y = 27, width = 8, height = 6
+        type = "metric", x = 0, y = 26, width = 8, height = 6
         properties = {
           title = "Batch: thời gian chạy (giây)", region = var.region, view = "timeSeries", period = 300
           metrics = [
@@ -224,7 +198,7 @@ resource "aws_cloudwatch_dashboard" "main" {
         }
       },
       {
-        type = "metric", x = 8, y = 27, width = 8, height = 6
+        type = "metric", x = 8, y = 26, width = 8, height = 6
         properties = {
           title = "Batch: số lần chạy, lỗi, chạy song song", region = var.region, view = "timeSeries", period = 60
           metrics = [
@@ -235,7 +209,7 @@ resource "aws_cloudwatch_dashboard" "main" {
         }
       },
       {
-        type = "metric", x = 16, y = 27, width = 8, height = 6
+        type = "metric", x = 16, y = 26, width = 8, height = 6
         properties = {
           title = "Batch async: chờ trong hàng (ms) và DLQ", region = var.region, view = "timeSeries", period = 60
           metrics = [
@@ -247,7 +221,7 @@ resource "aws_cloudwatch_dashboard" "main" {
       },
       # Hàng 5: trạng thái mọi alarm
       {
-        type = "alarm", x = 0, y = 33, width = 24, height = 3
+        type = "alarm", x = 0, y = 32, width = 24, height = 3
         properties = {
           title = "Trạng thái alarm"
           alarms = [

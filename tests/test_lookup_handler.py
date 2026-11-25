@@ -343,17 +343,17 @@ def test_emf_one_line_per_request(h, capsys):
     (d,) = emf_lines(capsys)
     assert d["ModelVersion"] == "dbscan-v2" and d["Canary"] == "false" and d["Status"] == "200"
     assert d["user_id"] == "153" and d["status"] == 200 and d["code"] is None and d["Requests"] == 1
-    assert d["LatencyMs"] >= 0
+    assert d["latency_ms"] >= 0
     cw = d["_aws"]["CloudWatchMetrics"]
     assert cw[0]["Namespace"] == "HomeOffice/Lookup"
     assert cw[0]["Dimensions"] == [["ModelVersion", "Canary"], ["ModelVersion", "Status"]]
     assert cw[0]["Metrics"] == [{"Name": "Requests", "Unit": "Count"}]
-    assert cw[1]["Dimensions"] == [["ModelVersion"]] and cw[1]["Metrics"][0]["Name"] == "LatencyMs"
+    assert len(cw) == 1 and "LatencyMs" not in d  # latency chỉ là trường log, không làm metric
     # mọi dimension phải là trường cấp ngoài cùng, dạng chuỗi (luật của EMF)
     for directive in cw:
         for dims in directive["Dimensions"]:
             assert all(isinstance(d[k], str) for k in dims)
-    assert "lat" not in json.dumps(d) and "lon" not in json.dumps(d)  # không ghi toạ độ
+    assert not {"lat", "lon", "home", "office"} & set(d)  # không ghi toạ độ
 
 
 def test_emf_canary_and_status(monkeypatch, capsys):

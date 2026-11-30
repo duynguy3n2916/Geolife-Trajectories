@@ -29,6 +29,15 @@ Biến môi trường:
         alarm + rollback); người dùng khác và /health vẫn chạy bình thường.
 Response của route tra cứu (200, và 404 user_not_found) có X-Model-Version và X-Canary (true / false).
 Lỗi trả JSON {"code", "message"} theo schema Error của api/openapi.yaml. Không ghi toạ độ vào log.
+Log theo model: mỗi request tra cứu ghi MỘT dòng JSON dạng Embedded Metric Format (EMF), event "lookup_request":
+    model_version, canary, user_id, status, code, latency_ms. CloudWatch tự đổi dòng này thành metric (không cần gọi
+    PutMetricData) trong namespace METRIC_NAMESPACE (mặc định "HomeOffice/Lookup"):
+        Requests (Count) theo [ModelVersion, Canary] và [ModelVersion, Status]
+    latency_ms chỉ là trường trong log (không làm metric): Lambda tra cứu không chạy model, chỉ đọc file trên S3, nên
+    thời gian gần như không đổi theo model; latency tổng đã có ở metric Duration của AWS/Lambda.
+    user_id chỉ là trường trong log (không làm dimension, để số metric không tăng theo số người dùng);
+    tra theo user dùng Logs Insights: filter event = "lookup_request" and user_id = "153".
+    Request lỗi trước khi biết model (user_id sai, sai đường dẫn) có ModelVersion = "none". /health không ghi.
 """
 import hashlib
 import json
@@ -57,6 +66,7 @@ if CANARY_MODEL and CANARY_MODEL not in VERSIONS:  # cấu hình sai: tắt cana
     CANARY_MODEL = None
 CANARY_SALT = os.environ.get("CANARY_SALT") or CANARY_MODEL or ""
 CANARY_SIMULATE_ERROR = os.environ.get("CANARY_SIMULATE_ERROR") == "1"
+METRIC_NAMESPACE = os.environ.get("METRIC_NAMESPACE", "HomeOffice/Lookup")
 _DEFAULT = {"v": None, "registered": None, "t": 0.0}
 
 
@@ -169,22 +179,45 @@ def check_access(event, user: str):
     return _err(403, "forbidden", "Không được đọc kết quả của người dùng này")
 
 
-def lambda_handler(event, context):
-    """Điểm vào: API Gateway gọi hàm này cho mỗi request."""
-    route = event.get("routeKey") or ""
-    if route == "GET /health":
-        return _resp(200, {"status": "ok", "default_model_version": default_version()})
-    if route != "GET /v1/users/{user_id}/home-office":
-        return _err(404, "not_found", "Không có đường dẫn này")
+def log_request(info: dict, status: int, code: str | None, latency_ms: float) -> None:
+    """Ghi một dòng EMF cho một request tra cứu. CloudWatch Logs đọc khối "_aws" và tạo metric theo model.
+
+    Hai dimension set cho Requests: [ModelVersion, Canary] (đếm theo model, tách canary) và [ModelVersion, Status]
+    (tỉ lệ 200 / 404 / 500 theo model). Chỉ một metric để ít metric tính phí; latency_ms để trong log cho Logs Insights.
+    """
+    model = info.get("version") or "none"
+    canary = bool(info.get("canary"))
+    line = {
+        "_aws": {
+            "Timestamp": int(time.time() * 1000),
+            "CloudWatchMetrics": [
+                {"Namespace": METRIC_NAMESPACE, "Dimensions": [["ModelVersion", "Canary"], ["ModelVersion", "Status"]],
+                 "Metrics": [{"Name": "Requests", "Unit": "Count"}]},
+            ],
+        },
+        "event": "lookup_request",
+        "ModelVersion": model, "Canary": "true" if canary else "false", "Status": str(status),
+        "Requests": 1, "latency_ms": round(latency_ms, 2),
+        "model_version": model, "canary": canary, "user_id": info.get("user"), "status": status, "code": code,
+        "requested_model": info.get("requested"),
+    }
+    print(json.dumps(line, ensure_ascii=False))
+
+
+def lookup(event, info: dict) -> dict:
+    """Route GET /v1/users/{user_id}/home-office. Ghi user / version / canary vào `info` để log_request dùng."""
     user = (event.get("pathParameters") or {}).get("user_id") or ""
     if not USER_RE.match(user):
         return _err(422, "validation_error", "user_id không hợp lệ")
+    info["user"] = user
     qs = event.get("queryStringParameters") or {}
-    version, canary = choose_version(user, qs.get("model_version"))
-    if canary and CANARY_SIMULATE_ERROR:
-        raise RuntimeError("Lỗi giả lập (CANARY_SIMULATE_ERROR=1): model canary hỏng, để demo alarm + rollback")
+    info["requested"] = qs.get("model_version")
+    version, canary = choose_version(user, info["requested"])
     if version not in VERSIONS:
         return _err(422, "unknown_model_version", f"model_version phải là một trong: {', '.join(VERSIONS)}")
+    info["version"], info["canary"] = version, canary
+    if canary and CANARY_SIMULATE_ERROR:
+        raise RuntimeError("Lỗi giả lập (CANARY_SIMULATE_ERROR=1): model canary hỏng, để demo alarm + rollback")
 
     if AUTH_MODE == "jwt":
         denied = check_access(event, user)
@@ -201,3 +234,27 @@ def lambda_handler(event, context):
 
     return _resp(200, {"user_id": user, "model_version": version, "home": _loc(doc.get("home")),
                        "office": _loc(doc.get("office")), "flags": doc.get("flags", [])}, version, canary)
+
+
+def lambda_handler(event, context):
+    """Điểm vào: API Gateway gọi hàm này cho mỗi request."""
+    route = event.get("routeKey") or ""
+    if route == "GET /health":
+        return _resp(200, {"status": "ok", "default_model_version": default_version()})
+    if route != "GET /v1/users/{user_id}/home-office":
+        return _err(404, "not_found", "Không có đường dẫn này")
+    t0 = time.perf_counter()
+    info: dict = {}
+    try:
+        r = lookup(event, info)
+    except Exception:  # lỗi không bắt được (kể cả lỗi giả lập): API Gateway trả 500, vẫn ghi log theo model rồi ném tiếp
+        log_request(info, 500, "internal_error", (time.perf_counter() - t0) * 1000)
+        raise
+    code = None
+    if r["statusCode"] >= 400:
+        try:
+            code = json.loads(r["body"]).get("code")
+        except ValueError:
+            pass
+    log_request(info, r["statusCode"], code, (time.perf_counter() - t0) * 1000)
+    return r

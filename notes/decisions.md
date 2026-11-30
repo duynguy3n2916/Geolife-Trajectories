@@ -1,6 +1,6 @@
 # Nhật ký quyết định (bản hiện hành)
 
-**2026-11-07:** mọi ngưỡng chọn trước ngày này (trên bản chia cũ có rò rỉ, D17, hoặc trên toàn bộ 182 user) đã bị xoá. Ngưỡng chọn lại ở `notebooks/tuning/` (chỉ nhóm validation), đã chốt 07–09/11 và ghi trong `assumptions.md`; hằng số trong code và `params/*.json` là các giá trị đã chốt. Test chạy một lần ngày 09/11 (D19). Phần triển khai lên AWS (CP2) ở mục cuối, D21–D28.
+**2026-11-07:** mọi ngưỡng chọn trước ngày này (trên bản chia cũ có rò rỉ, D17, hoặc trên toàn bộ 182 user) đã bị xoá. Ngưỡng chọn lại ở `notebooks/tuning/` (chỉ nhóm validation), đã chốt 07–09/11 và ghi trong `assumptions.md`; hằng số trong code và `params/*.json` là các giá trị đã chốt. Test chạy một lần ngày 09/11 (D19). Phần triển khai lên AWS (CP2): D21–D28. Phục vụ, giám sát và drift (CP3): D29–D33. Việc để sau: D34.
 
 Mã D1, D2, ... giữ nguyên; mã đã bỏ (D6, D10, D11, D15) không dùng lại. Ngưỡng và giả định: `notes/assumptions.md`.
 
@@ -110,21 +110,60 @@ Kết quả 16/11: 364 lần gọi, 0 lỗi, mỗi version 166 user có kết qu
 - `register_models.py set-default <v>` vừa duyệt trên registry vừa ghi `results/_default.json`; Lambda tra cứu chỉ đọc file này (nhớ 60 giây), không gọi registry ở mỗi request (nhanh, ít phụ thuộc). Đổi version mặc định chỉ qua lệnh này để registry và API không lệch nhau.
 - Chọn SageMaker thay MLflow: dịch vụ có sẵn, không phải dựng máy chủ, cùng tài khoản và IAM. Không có phần theo dõi thí nghiệm như MLflow; dự án không dùng MLflow.
 - Số Version do AWS tự tăng theo thứ tự tạo, không sửa được. Lần đăng ký đầu (16/11) theo thứ tự chữ cái nên `dbscan-v2` thành Version 1; 18/11 xoá group (`reset --yes`) và đăng ký lại theo `MODEL_ORDER` để Version 1 = `heuristic-v1`, Version 2 = `dbscan-v2`. Lambda và canary không dùng ARN hay số Version của registry nên không bị ảnh hưởng.
-- **Hiện tại:** `dbscan-v2` Approved (đặt trong lúc demo canary 16/11, giữ khi đăng ký lại 18/11). Chọn version chính thức cho bản nộp **chưa chốt**: hai bản trùng home 93%, office 100% (D20), không có nhãn để biết bản nào đúng hơn (A13).
+- **Vai trò (chốt 2026-11-19):** registry `Approved` = model gốc (base) cho mọi user; model ứng viên đặt ở `canary_model` (thường còn `PendingManualApproval`) và phải có trong registry, không thì Lambda tra cứu bỏ qua (log `canary_model_not_registered`). `_default.json` gồm `default_model_version` và `registered` (mọi version không bị `Rejected`).
+- **Registry điều khiển API (chốt 2026-11-19):** EventBridge rule `home-office-registry-change` (sự kiện đổi trạng thái Model Package của group `home-office`) gọi Lambda `home-office-registry-sync`, ghi lại `results/_default.json`. Duyệt (Approve) một version trong Studio là đủ để đổi model gốc, không cần `terraform apply`. Nhiều version Approved thì lấy version duyệt sau cùng; không còn version Approved thì giữ file cũ. Lambda này không bao giờ đổi trạng thái registry. Có alarm lỗi riêng.
+- **Hiện tại:** `heuristic-v1` Approved (model gốc), `dbscan-v2` là ứng viên chạy canary 10% (D25). Không có nhãn để biết bản nào đúng hơn (A13); hai bản trùng home 93%, office 100% (D20). Nâng cấp = Approve `dbscan-v2` rồi đặt `canary_percent = 0`.
 
-### D25. Deploy strategy: canary bằng Lambda alias có trọng số
-**Chốt 2026-11-16.** Lambda tra cứu bật `publish` (mỗi lần đổi code / cấu hình thành một bản đánh số); alias `live` trỏ bản chính và gửi một phần traffic sang bản mới nhất; API Gateway gọi alias. Điều khiển bằng `deploy/terraform/canary.auto.tfvars`; đo bằng `api/canary_check.ps1` (header `X-Lambda-Version`).
-- **Vì sao canary bằng alias:** kiến trúc đã là Lambda, chia traffic có sẵn và không tốn thêm; HTTP API không chia theo %; ALB chỉ dùng cho máy chủ / container.
-- **Demo 16/11:** 10% (đo được 11%), 50%, 100% sang bản ghim `dbscan-v2`; bản cố ý lỗi ở 10% cho 12% lỗi 500, alarm `home-office-api-5xx` kêu và gửi email; rollback về 0% lỗi; dọn về bản theo registry.
-- **Shadow** chỉ giải thích (người dùng không nhận kết quả bản mới; hợp so model khi không có nhãn), chưa cài. **Blue-green** là trường hợp đặc biệt của alias (chuyển 0 → 100% một lần).
-- **Hạn chế:** rollback bằng tay (`canary_weight = 0`), chưa tự động theo alarm.
+### D25. Deploy strategy: canary theo user trong code Lambda tra cứu
+**Chốt 2026-11-19, thay canary bằng Lambda alias (chốt 16/11, nay là lịch sử).** API Gateway gọi thẳng Lambda tra cứu, không còn alias `live`. Lambda tra cứu (`api/lookup_handler.py`) tự chọn model cho từng user: `int(sha256("<salt>:<user_id>")[:8], 16) % 100 < CANARY_PERCENT` thì dùng `CANARY_MODEL`, không thì dùng model gốc (D24). `salt` mặc định là tên `canary_model`. Header trả về `X-Model-Version`, `X-Canary`.
+- **Điều khiển:** `deploy/terraform/canary.auto.tfvars` (`canary_model`, `canary_percent`, `canary_salt`, `canary_simulate_error`, `lookup_pinned_version`). Đo bằng `api/canary_check.ps1` (gọi cả 182 user, đếm theo model): `dbscan-v2` ở 10% = 19 user.
+- **Vì sao đổi:** alias chia theo request nên cùng một user lúc nhận model này lúc nhận model kia, kết quả nhảy qua lại trên màn hình; chia theo user thì mỗi user cố định một model (sticky), giống cách các công cụ feature flag làm. Alias hợp để canary **code**, canary theo user hợp để canary **model**. Chỉ dùng chia theo % bằng hash, không dùng danh sách user chọn tay (đã thử và bỏ 19/11).
+- **Rollback:** `canary_percent = 0`. Nếu `canary_model` trùng model gốc thì canary tự tắt. `canary_simulate_error` làm riêng user canary trả 500 để demo alarm và rollback.
+- **Shadow** chỉ giải thích (hợp so model khi không có nhãn), chưa cài. **Blue-green** là chuyển 0 → 100% một lần.
+- **Hạn chế:** rollback bằng tay, chưa tự động theo alarm; đổi `CANARY_PERCENT` trên console sẽ bị lần `terraform apply` sau ghi đè.
 
 ### D26. Không giữ ấm Lambda tra cứu
 **Chốt 2026-11-13.** Đo sau hơn 1 giờ không gọi: khởi động 496 ms + xử lý 139 ms ở lần đầu; khi ấm 24–36 ms. Chậm thêm khoảng 0,6 giây ở lần đầu là chấp nhận được với đồ án, nên bỏ lịch EventBridge gọi mỗi 5 phút (dù gần như miễn phí). Trước khi demo gọi `/health` một lần.
 
 ### D27. Theo dõi và chi phí
-**Chốt 2026-11-16.** 3 alarm CloudWatch (Lambda tra cứu lỗi, Lambda batch lỗi, API ≥ 5 lỗi 5xx trong 5 phút) gửi email qua SNS; ngân sách 5 USD/tháng (email khi thật vượt 80% hoặc dự báo vượt 100%). Email để trong `deploy/terraform/terraform.tfvars`, không đưa lên git. Hàng đợi lỗi SQS của batch vẫn chạy nhưng bỏ khỏi sơ đồ trình bày (13/11).
+**Chốt 2026-11-16.** 3 alarm CloudWatch (Lambda tra cứu lỗi, Lambda batch lỗi, API ≥ 5 lỗi 5xx trong 5 phút) gửi email qua SNS (CP3 thêm alarm và dashboard: D31, D32); ngân sách 5 USD/tháng (email khi thật vượt 80% hoặc dự báo vượt 100%). Email để trong `deploy/terraform/terraform.tfvars`, không đưa lên git. Hàng đợi lỗi SQS của batch vẫn chạy nhưng bỏ khỏi sơ đồ trình bày (13/11).
 
 ### D28. Đăng nhập: Cognito User Pool, email + mật khẩu, JWT authorizer
 **Chốt 2026-11-18** (thay thiết kế Google cũ, vốn chỉ nằm trên giấy). Cognito User Pool `home-office-users` (gói LITE, miễn phí), chỉ admin tạo tài khoản, mật khẩu ≥ 8 ký tự; app client không secret, luồng `USER_PASSWORD_AUTH`, token 60 phút. API Gateway gắn JWT authorizer vào route tra cứu (401 khi thiếu / sai token), `/health` mở. Lambda tra cứu (`AUTH_MODE=jwt`) so claim `custom:geolife_id` với `user_id` (403 nếu khác), nhóm `admin` xem mọi user; kiểm quyền trước khi đọc S3 nên người thường không dò được ai có kết quả.
 Vì sao: (1) bỏ Google vì cần tạo OAuth client Google và Hosted UI, không thêm gì cho mục tiêu CP2; (2) dùng ID token chứ không dùng access token vì chỉ ID token mang thuộc tính riêng `custom:geolife_id` (đưa vào access token cần Lambda pre-token-generation và gói Essentials); (3) thuộc tính trên tài khoản thay cho bảng ánh xạ `sub` → `user_id` trong biến môi trường, vì admin đổi được bằng AWS CLI mà không deploy lại Lambda; app client không có quyền ghi thuộc tính này nên người dùng không tự đổi. App (mock app đặt xe) đăng nhập theo OAuth 2.0 Authorization Code + PKCE qua trang đăng nhập của Cognito (domain `home-office-<account>`, trang cổ điển có sẵn ở gói LITE, callback `http://localhost:8080/auth/callback`; chốt 18/11 theo yêu cầu Duy): app không thấy mật khẩu, đổi code lấy token ở phía server demo, trình duyệt chỉ giữ cookie phiên. `USER_PASSWORD_AUTH` giữ lại chỉ cho script thử. Tắt được bằng `auth_enabled = false`. Tài khoản demo: user002 / user153 / admin `@example.com` (`deploy/cognito_users.ps1`).
+
+## Phục vụ, giám sát và drift (CP3)
+
+### D29. Giữ batch tính sẵn (async) + tra cứu sync, có số đo
+**Chốt 2026-11-20.** Đo từ máy ở Việt Nam tới Singapore, `dbscan-v2`, Lambda 2048 MB (`batch/sync_async_latency.ps1`, `api/latency.ps1`).
+- **Tra cứu (sync):** trong Lambda trung vị 18 ms, p95 32 ms; phía client trung vị khoảng 265 ms, p95 khoảng 440 ms, gần bằng `/health`, nên phần lớn là đường mạng và API Gateway, không phải model hay bước kiểm JWT.
+- **Tính một user, sync vs async (trung vị 3 lần):** user nhỏ 170 (4 nghìn điểm) chờ 1,3 s; user 167 chờ 32,9 s; user 153 (2,16 triệu điểm) chờ 72,5 s. Async gửi xong trong khoảng 1 s bất kể kích thước, nhưng có kết quả sau xấp xỉ sync (153: 74,1 s). Gửi dồn 6 user: sync giữ kết nối 74,8 s; async gửi xong 6,5 s, đủ kết quả sau 77,4 s.
+- **Kết luận:** async không làm nhanh hơn, cái được là client không phải chờ, Lambda tự thử lại và lỗi hẳn vào DLQ. Sync qua API Gateway không phục vụ được user lớn vì vượt giới hạn 30 s của HTTP API (theo tài liệu AWS, chưa đo thực tế). Vì vậy giữ D21: tính trước bằng batch async, API chỉ tra cứu.
+- **Hạn chế:** 6 user × 3 lần, đủ thấy xu hướng, chưa đủ cho p95; "async có kết quả" dò S3 nên sai số khoảng ±2 s; thời gian không tỉ lệ thuận với số điểm (167 ít điểm hơn 017 nhưng chậm gấp 3), nguyên nhân chưa kiểm.
+
+### D30. Log theo từng model bằng EMF; dashboard `home-office`
+**Chốt 2026-11-21, gọn lại 2026-11-25.** Mỗi request tra cứu ghi một dòng log JSON dạng EMF (`lookup_request`: model, canary, user, status, latency), CloudWatch tự tách thành metric `HomeOffice/Lookup` `Requests` theo `ModelVersion` và `Canary` / `Status`. `/health` không ghi. `user_id` chỉ nằm trong log, không làm dimension (mỗi tổ hợp dimension là một metric tính tiền). Dashboard 13 ô (`deploy/terraform/dashboard.tf`): API, Lambda tra cứu, theo model / canary (dùng `SEARCH` nên model mới tự hiện), batch, trạng thái alarm, thêm 3 ô drift (D32). Bảng chi tiết theo model đọc bằng Logs Insights.
+Vì sao EMF: không phải gọi `PutMetricData` trong request (không tăng độ trễ, không cần thêm quyền); log vẫn còn để tra từng request.
+
+### D31. Alarm thêm ở CP3
+**Chốt 2026-11-20.** Thêm vào D27: `home-office-lookup-latency-p95` (p95 thời gian Lambda tra cứu > 100 ms ở 3 trong 5 phút; trung vị đo được 18 ms, p95 32 ms), `home-office-batch-slow` (batch chạy > 300 s), `home-office-batch-dlq` (có ít nhất 1 việc vào DLQ). Dùng p95 và "3 trong 5" để một request chậm lẻ (cold start) không làm kêu. Chưa có alarm độ trễ phía API Gateway vì chưa có mốc đo phía server.
+
+### D32. Drift: PSI trên đặc trưng đầu vào, ngưỡng lấy từ nhiễu khi không drift
+**Chốt 2026-11-26.** Code `src/drift/`, notebook `notebooks/drift/16_drift_test.ipynb`, test `tests/test_drift.py`, alarm `deploy/terraform/drift.tf`.
+- **Cách đo:** so phân phối của lần chạy mới với mốc (115 user validation, `dbscan-v2`) bằng PSI. Ngưỡng là p95 của PSI khi **không** drift (bootstrap theo cụm trên chính các user đó), không dùng mốc 0,25 quen thuộc vì với khoảng 100 user nhiễu tự nhiên của PSI đã lớn.
+- **Ngưỡng và vai trò:** `PsiPointsPerDay` 0,05 (alarm); `PsiNightShare` 0,02 (alarm); `FilteredDiffPts` 1,0 điểm % (chênh % điểm bị lọc, alarm); `PsiMedianGap` 0,12 và `PctHomeChanged` chỉ để tham khảo, không làm alarm.
+- **Thí nghiệm tiêm drift** (sửa dữ liệu GeoLife thật: giảm tần suất ghi, cộng giờ, bỏ điểm đêm, thêm nhiễu toạ độ, ghép hai user giả chuyển nhà; kèm lần không sửa làm đối chứng): mỗi số đo alarm kêu ngay ở mức nhẹ nhất của loại drift của nó, không sửa thì không kêu. Ngoại lệ: nhiễu toạ độ 20 m không làm kêu dù 9% user đổi home.
+- **Vì sao bỏ alarm `PctHomeChanged`:** chia ngày chẵn / lẻ khi không có drift đã có 37% user dời home > 200 m, nên ngưỡng 5% không dùng được.
+- **Alarm:** 3 alarm, không gửi SNS (chỉ hiện trên dashboard), `treat_missing_data = ignore` vì số đo chỉ có khi có batch. Số đo đẩy lên bằng tay (`push_metrics.py` sau mỗi lần batch), đã thử alarm kêu được.
+- **Hạn chế:** ngưỡng chọn và thí nghiệm làm trên cùng 115 user; bootstrap cùng user cho ngưỡng thấp hơn nhiều so với chia đôi ngẫu nhiên (0,17 / 0,32); chỉ đo drift đầu vào, không đo độ đúng (A13).
+
+### D33. Không chạy batch theo lịch
+**Chốt 2026-11-30.** Dữ liệu GeoLife là lịch sử cố định (2007–2012, A19), không có GPS mới, nên không dựng EventBridge → SQS → batch chạy định kỳ; batch chạy bằng tay (`batch/run_batch.ps1`) khi đổi model hoặc ngưỡng. Thiết kế này chỉ nêu là hướng làm khi có dữ liệu thật (D34).
+
+## Việc để sau
+
+### D34. Ngoài phạm vi đồ án
+- Lịch chạy batch: EventBridge (cron) → SQS → Lambda batch, khi có dữ liệu mới liên tục (D33).
+- Lambda `drift_check` tự chạy sau mỗi batch (thay bước `push_metrics.py` bằng tay), kèm alarm "drift không chạy" khi thiếu số quá lâu.
+- Rollback canary tự động theo alarm; shadow deployment để so hai model khi không có nhãn.
+- Cờ chuyển nhà (`home_moved`) và kết quả theo thời gian thay vì một home cho cả dữ liệu (D18, A17).

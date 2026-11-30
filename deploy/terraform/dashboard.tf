@@ -96,7 +96,7 @@ resource "aws_cloudwatch_metric_alarm" "batch_dlq" {
 resource "aws_cloudwatch_dashboard" "main" {
   dashboard_name = "home-office"
   dashboard_body = jsonencode({
-    widgets = [
+    widgets = concat([
       # Hàng 0: giải thích
       {
         type = "text", x = 0, y = 0, width = 24, height = 3
@@ -221,10 +221,10 @@ resource "aws_cloudwatch_dashboard" "main" {
       },
       # Hàng 5: trạng thái mọi alarm
       {
-        type = "alarm", x = 0, y = 32, width = 24, height = 3
+        type = "alarm", x = 0, y = 38, width = 24, height = 3
         properties = {
           title = "Trạng thái alarm"
-          alarms = [
+          alarms = concat([
             aws_cloudwatch_metric_alarm.lookup_errors.arn,
             aws_cloudwatch_metric_alarm.lookup_latency_p95.arn,
             aws_cloudwatch_metric_alarm.api_5xx.arn,
@@ -232,10 +232,25 @@ resource "aws_cloudwatch_dashboard" "main" {
             aws_cloudwatch_metric_alarm.batch_slow.arn,
             aws_cloudwatch_metric_alarm.batch_dlq.arn,
             aws_cloudwatch_metric_alarm.registry_sync_errors.arn,
-          ]
+          ], [for alarm in aws_cloudwatch_metric_alarm.drift : alarm.arn])
         }
       },
-    ]
+      ], [
+      for metric, config in local.drift_alarms : {
+        type = "metric", x = config.x, y = 32, width = 8, height = 6
+        properties = {
+          title   = "${config.title} (${local.drift_model})"
+          region  = var.region
+          view    = "timeSeries"
+          stat    = "Maximum"
+          period  = local.drift_period
+          metrics = [[local.drift_namespace, metric, "ModelVersion", local.drift_model]]
+          annotations = {
+            horizontal = [{ value = config.threshold, label = "ngưỡng alarm", color = "#d62728" }]
+          }
+        }
+      }
+    ])
   })
 }
 

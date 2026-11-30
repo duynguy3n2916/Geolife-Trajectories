@@ -4,7 +4,7 @@ Mã A1, A2, ... giữ nguyên để code và notebook tham chiếu; mã A8 đã 
 
 **Trạng thái:** tất cả ngưỡng đã chốt (A3, A5, A6, A7 ở tuning 05–08; A10, A12, A14 ở tuning 09–12, ngày 07/11; A11, A15 là quy ước, A11 kiểm lại ở tuning/13; A16 ở tuning/14, ngày 09/11).
 Ngưỡng chọn trước 07/11 (trên bản chia cũ có rò rỉ, D17, hoặc trên toàn bộ 182 user) đã bị xoá khỏi tài liệu.
-Các hằng số trong code (`MAX_GAP_S`, `DIST_M`, `TIME_S`, `DUP_MAX_DIST_M`, `MIN_VOTE_MIN`, `N_MIN_NIGHTS`...) và `params/*.json` là các giá trị đã chốt ở bảng dưới. Giả định của phần triển khai (CP2): A17, A18.
+Các hằng số trong code (`MAX_GAP_S`, `DIST_M`, `TIME_S`, `DUP_MAX_DIST_M`, `MIN_VOTE_MIN`, `N_MIN_NIGHTS`...) và `params/*.json` là các giá trị đã chốt ở bảng dưới. Giả định của phần triển khai (CP2): A17, A18; của phần giám sát (CP3): A19, A20.
 "Mục N" (đánh số riêng trong từng notebook, ghi kèm tên notebook) là mục trong `notebooks/survey/` (khảo sát toàn bộ dữ liệu, chỉ mô tả), `notebooks/tuning/` (chọn ngưỡng, chỉ nhóm validation) hoặc `notebooks/test/` (bảng ở README). Quyết định: `notes/decisions.md`.
 
 ## Tóm tắt
@@ -28,6 +28,8 @@ Các hằng số trong code (`MAX_GAP_S`, `DIST_M`, `TIME_S`, `DUP_MAX_DIST_M`, 
 | A16 | Gom địa điểm v2 (DBSCAN) | `eps` 200 m, `min_samples` 1 | chốt 2026-11-09 như quy ước (tuning/14) |
 | A17 | Home / office ít đổi, tính theo lô là đủ | tính lại khi có dữ liệu mới hoặc đổi ngưỡng | giả định thiết kế (CP2, D21) |
 | A18 | Lưu lượng gọi API thấp | vài request/giây; giới hạn 20/giây, dồn 50 | giả định thiết kế (CP2, D21, D27) |
+| A19 | Dữ liệu GeoLife cố định, không có GPS mới | không chạy batch theo lịch | dữ kiện (CP3, D33) |
+| A20 | Mốc drift là 115 user validation, ngưỡng là p95 nhiễu khi không drift | PSI số điểm/ngày 0,05; PSI ban đêm 0,02; chênh % điểm bị lọc 1,0 | chốt 2026-11-26 (notebook drift/16, D32) |
 
 ## Chi tiết
 
@@ -88,3 +90,10 @@ Kết quả của một user được tính lại khi có GPS mới hoặc đổ
 
 ### A18. Lưu lượng gọi API thấp
 Thiết kế cho lưu lượng của đồ án: vài request mỗi giây khi demo. Giới hạn API 20 request/giây, dồn tối đa 50; tài khoản cho 1.000 bản Lambda chạy cùng lúc (kiểm 13/11). Ước tính nếu bị gọi kín 20 request/giây cả tháng thì chi phí khoảng 100 USD, nên đặt ngân sách cảnh báo 5 USD/tháng (D27). Đây là ước tính từ bảng giá, chưa đo trên hoá đơn. Lưu lượng lớn hơn nhiều thì cần đánh giá lại D21 (cold start, giới hạn, có thể cache).
+Đo 2026-11-20 (D29): tra cứu trong Lambda trung vị 18 ms, phía client khoảng 265 ms; giả định lưu lượng thấp vẫn đúng với cách dùng hiện tại.
+
+### A19. Dữ liệu cố định
+GeoLife là dữ liệu lịch sử (04/2007–08/2012), không có GPS mới đổ về. Vì vậy batch chỉ chạy lại khi đổi model hoặc ngưỡng (D22, D33), không cần lịch chạy định kỳ; drift trong đồ án được tạo bằng cách sửa dữ liệu thật (D32), không phải đo trên dữ liệu mới. Với ứng dụng thật (app đặt xe, GPS đổ về hằng ngày) thì giả định này không còn đúng, cần lịch batch và drift tự động (D34).
+
+### A20. Mốc và ngưỡng drift
+Mốc là phân phối đặc trưng của 115 user validation chạy `dbscan-v2`. Ngưỡng là p95 của số đo khi không có drift (bootstrap theo cụm trên chính các user đó), không lấy mốc chung như PSI 0,25, vì với khoảng 100 user nhiễu tự nhiên đã gần mức đó. Giả định: dữ liệu sau này cùng loại người dùng và thiết bị với mốc; drift chỉ được đo trên đầu vào, không đo độ đúng vì không có nhãn (A13). Hạn chế: chọn ngưỡng và thử nghiệm trên cùng các user; chia đôi ngẫu nhiên cho ngưỡng cao hơn nhiều (0,17 / 0,32), nên ngưỡng phụ thuộc cách đo nhiễu.

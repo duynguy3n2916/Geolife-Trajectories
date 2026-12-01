@@ -1,0 +1,933 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Đi Đâu · Vice</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+/* Giao diện "hoàng hôn thành phố biển": lấy cảm hứng phong cách (màu, chữ lớn, cuộn điện ảnh),
+   không dùng logo, ảnh hay tài sản của bên nào. Toàn bộ hình vẽ là CSS/SVG tự vẽ trong file này. */
+:root{
+  --ink:#09050f; --night:#140a22; --plum:#26103f; --violet:#6b2bd9;
+  --pink:#ff4fa3; --hot:#ff2d78; --orange:#ff8a3d; --sun:#ffd36e; --teal:#33e1d2;
+  --text:#fff3f8; --muted:#c7b2d3; --line:rgba(255,255,255,.12); --glass:rgba(22,10,36,.62);
+  --brand:var(--pink); --brand-dark:var(--hot);
+  --warn:#ffc35a; --bad:#ff6b6b;
+  --grad:linear-gradient(180deg,#ffe08a 0%,#ff9a4d 38%,#ff4f9a 68%,#b347ff 100%);
+  --grad-h:linear-gradient(100deg,#ff9a4d 0%,#ff4f9a 50%,#a74bff 100%);
+  --display:"Anton","Be Vietnam Pro",Impact,"Arial Narrow",sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:var(--ink);color:var(--text);font:15px/1.45 "Be Vietnam Pro",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+input,select{font:inherit;color:inherit}
+code{font-family:ui-monospace,Consolas,monospace;font-size:.92em;color:var(--sun)}
+.phone{position:fixed;inset:0;overflow:hidden;background:var(--ink)}
+#clock{display:none}
+
+/* ---------- chuyển màn kiểu điện ảnh: mờ dần + phóng nhẹ ---------- */
+.screen{position:absolute;inset:0;display:flex;flex-direction:column;background:var(--ink);isolation:isolate;
+  transition:opacity .45s ease,transform .6s cubic-bezier(.2,.7,.1,1),visibility 0s linear 0s}
+.screen.hidden{opacity:0;transform:scale(1.05);pointer-events:none;visibility:hidden;
+  transition:opacity .35s ease,transform .5s ease,visibility 0s linear .5s}
+#s-home{z-index:1}#s-pick{z-index:2}#s-confirm{z-index:3}
+.scroll{flex:1;overflow-y:auto}
+
+/* ---------- bức tranh hoàng hôn (tự vẽ) ---------- */
+.vista{position:absolute;inset:0;overflow:hidden;z-index:0;pointer-events:none;
+  background:linear-gradient(180deg,#12062a 0%,#3a0f5c 22%,#8a1e78 42%,#e8457e 58%,#ff8a4c 68%,#ffc26a 73%,#2a0f3d 73.2%,#1a0a2c 100%)}
+.vista .stars{position:absolute;inset:0 0 55% 0;opacity:.8;
+  background-image:radial-gradient(1.5px 1.5px at 12% 18%,#fff 50%,transparent 51%),radial-gradient(1px 1px at 28% 8%,#fff 50%,transparent 51%),
+  radial-gradient(1.2px 1.2px at 47% 22%,#ffd 50%,transparent 51%),radial-gradient(1px 1px at 63% 12%,#fff 50%,transparent 51%),
+  radial-gradient(1.6px 1.6px at 78% 26%,#fff 50%,transparent 51%),radial-gradient(1px 1px at 88% 6%,#fff 50%,transparent 51%),
+  radial-gradient(1px 1px at 6% 34%,#fff 50%,transparent 51%),radial-gradient(1.3px 1.3px at 38% 33%,#fde 50%,transparent 51%)}
+.vista .sun{position:absolute;left:50%;top:73%;width:min(46vw,520px);aspect-ratio:1;border-radius:50%;
+  transform:translate(-50%,calc(-62% + var(--p,0) * 60px));
+  background:linear-gradient(180deg,#fff2a8 0%,#ffcf5c 35%,#ff8a3d 62%,#ff3f86 100%);
+  -webkit-mask:linear-gradient(180deg,#000 0 52%,transparent 52% 55%,#000 55% 63%,transparent 63% 67%,#000 67% 74%,transparent 74% 79%,#000 79% 85%,transparent 85% 91%,#000 91% 100%);
+          mask:linear-gradient(180deg,#000 0 52%,transparent 52% 55%,#000 55% 63%,transparent 63% 67%,#000 67% 74%,transparent 74% 79%,#000 79% 85%,transparent 85% 91%,#000 91% 100%);
+  filter:drop-shadow(0 0 60px rgba(255,120,90,.55))}
+.vista .glow{position:absolute;left:0;right:0;top:55%;height:30%;background:radial-gradient(60% 60% at 50% 70%,rgba(255,150,90,.55),transparent 70%)}
+.vista .sea{position:absolute;left:0;right:0;top:73%;bottom:0;
+  background:repeating-linear-gradient(180deg,rgba(255,140,110,.0) 0 7px,rgba(255,140,110,.22) 7px 9px),
+             linear-gradient(180deg,#3b1450 0%,#170822 100%)}
+.vista .sea::before{content:"";position:absolute;left:50%;top:0;width:min(30vw,340px);height:70%;transform:translateX(-50%);
+  background:repeating-linear-gradient(180deg,rgba(255,200,120,.75) 0 3px,transparent 3px 11px);filter:blur(1px);
+  -webkit-mask:linear-gradient(180deg,#000,transparent);mask:linear-gradient(180deg,#000,transparent)}
+.vista svg{position:absolute;display:block}
+.vista .skyline{left:0;right:0;bottom:27%;width:100%;height:22%;transform:translateY(calc(var(--p,0) * 30px))}
+.vista .palm-l{left:-2%;bottom:0;height:92%;transform:translateY(calc(var(--p,0) * -40px))}
+.vista .palm-r{right:-3%;bottom:0;height:78%;transform:scaleX(-1) translateY(calc(var(--p,0) * -25px))}
+.vista .grain{position:absolute;inset:0;background:radial-gradient(120% 90% at 50% 40%,transparent 50%,rgba(5,2,10,.75) 100%)}
+
+/* ---------- trang chủ ---------- */
+.home-scroll{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;scroll-behavior:smooth;scrollbar-width:thin;scrollbar-color:var(--pink) transparent}
+.topnav{position:fixed;top:0;left:0;right:0;z-index:700;display:flex;align-items:center;gap:16px;padding:14px clamp(16px,4vw,48px);
+  background:linear-gradient(180deg,rgba(9,5,15,.85),rgba(9,5,15,0));transition:background .3s}
+.topnav.solid{background:rgba(9,5,15,.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.logo{font-family:var(--display);font-size:28px;letter-spacing:1px;line-height:1;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent;
+  filter:drop-shadow(0 2px 12px rgba(255,80,150,.35))}
+.logo small{font-family:"Be Vietnam Pro",sans-serif;font-size:10px;letter-spacing:3px;display:block;color:var(--muted);-webkit-text-fill-color:var(--muted);margin-top:3px}
+.pillnav{display:flex;gap:4px;margin-left:auto}
+.pillnav button{display:flex;align-items:center;gap:6px;padding:8px 12px;border-radius:999px;font-size:12.5px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted)}
+.pillnav button:hover{color:var(--text)}
+.pillnav button.on{color:var(--text);box-shadow:inset 0 -2px 0 var(--pink)}
+.pillnav svg{width:18px;height:18px}
+.chip{display:flex;gap:8px;align-items:center;padding:8px 14px;border-radius:999px;font-size:13px;font-weight:700;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.06)}
+.chip:hover{border-color:var(--pink)}
+@media (max-width:760px){.pillnav span{display:none}.pillnav button{padding:8px}.logo{font-size:24px}.logo small{display:none}}
+
+.hero{position:relative;height:100vh;min-height:560px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;text-align:center;padding:0 16px 9vh;overflow:hidden}
+.hero-txt{position:relative;z-index:2;transform:translateY(calc(var(--p,0) * -80px)) scale(calc(1 - var(--p,0) * .08));opacity:calc(1 - var(--p,0) * 1.3)}
+.hello{display:inline-block;font-size:12px;font-weight:700;letter-spacing:4px;text-transform:uppercase;color:#ffe3ef;padding:6px 14px;border:1px solid rgba(255,255,255,.35);border-radius:999px;background:rgba(20,6,30,.35);backdrop-filter:blur(6px)}
+.title{font-family:var(--display);font-weight:400;text-transform:uppercase;line-height:1.06;letter-spacing:-1px;margin:22px 0 8px;padding-top:.06em;
+  font-size:clamp(84px,17vw,230px);background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent;
+  filter:drop-shadow(0 4px 18px rgba(30,5,40,.6)) drop-shadow(0 0 40px rgba(255,90,140,.35))}
+.tag{font-size:clamp(15px,1.6vw,19px);color:#ffe9f2;max-width:560px;margin:0 auto 22px;text-shadow:0 2px 12px rgba(0,0,0,.6)}
+.search-row{display:flex;gap:10px;width:min(620px,100%);margin:0 auto}
+.search{flex:1;height:60px;display:flex;align-items:center;gap:12px;padding:0 20px;border-radius:999px;text-align:left;color:#fff;font-size:17px;font-weight:600;
+  background:rgba(14,5,24,.72);backdrop-filter:blur(12px);border:1.5px solid rgba(255,255,255,.28);box-shadow:0 12px 40px rgba(0,0,0,.45);transition:border-color .2s,transform .2s}
+.search:hover{border-color:var(--pink);transform:translateY(-2px)}
+.search .grow{flex:1;opacity:.85}
+.search kbd{font:700 11px/1 "Be Vietnam Pro";letter-spacing:2px;padding:7px 10px;border-radius:999px;background:var(--grad-h);color:#1a0820}
+.mag{display:grid;color:var(--sun)}
+.round{width:60px;height:60px;flex:none;border-radius:50%;display:grid;place-items:center;color:var(--teal);background:rgba(14,5,24,.72);backdrop-filter:blur(12px);border:1.5px solid rgba(255,255,255,.28)}
+.round:hover{border-color:var(--teal)}
+.scroll-cue{position:absolute;bottom:18px;left:50%;transform:translateX(-50%);z-index:2;font-size:10px;letter-spacing:4px;color:var(--muted);text-transform:uppercase;display:flex;flex-direction:column;align-items:center;gap:6px}
+.scroll-cue i{width:1px;height:26px;background:linear-gradient(var(--pink),transparent);animation:cue 1.6s infinite}
+@keyframes cue{0%{transform:scaleY(0);transform-origin:top}50%{transform:scaleY(1);transform-origin:top}51%{transform-origin:bottom}100%{transform:scaleY(0);transform-origin:bottom}}
+
+/* các "chương" bên dưới */
+.chap{position:relative;padding:clamp(70px,12vh,140px) clamp(16px,6vw,96px);max-width:1280px;margin:0 auto}
+.chap-k{font-size:12px;font-weight:800;letter-spacing:5px;color:var(--pink);text-transform:uppercase}
+.chap-h{font-family:var(--display);text-transform:uppercase;font-weight:400;line-height:1.04;font-size:clamp(46px,8vw,112px);margin:14px 0 18px;padding-top:.05em}
+.chap-h .g{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.chap-p{max-width:620px;color:var(--muted);font-size:16px}
+.reveal{opacity:0;transform:translateY(40px);transition:opacity .9s ease,transform .9s cubic-bezier(.2,.7,.1,1)}
+.reveal.in{opacity:1;transform:none}
+.band{height:1px;background:linear-gradient(90deg,transparent,var(--pink),var(--orange),transparent);opacity:.5}
+
+.big2{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:34px}
+.bigcard{position:relative;overflow:hidden;min-height:260px;border-radius:6px;padding:26px;text-align:left;display:flex;flex-direction:column;justify-content:flex-end;
+  border:1px solid var(--line);transition:transform .35s cubic-bezier(.2,.7,.1,1),box-shadow .35s}
+.bigcard::before{content:"";position:absolute;inset:0;z-index:-1;transition:transform .8s cubic-bezier(.2,.7,.1,1)}
+.bigcard:hover{transform:translateY(-4px);box-shadow:0 24px 60px rgba(255,60,140,.25)}
+.bigcard:hover::before{transform:scale(1.08)}
+.bigcard.c1::before{background:radial-gradient(70% 80% at 80% 110%,#ffb15c 0,#ff4f9a 35%,#5a1a8a 70%,#1a0a2c 100%)}
+.bigcard.c2::before{background:radial-gradient(70% 80% at 20% 110%,#33e1d2 0,#2a6bd9 40%,#2a1250 75%,#140a22 100%)}
+.bigcard .bt{font-family:var(--display);font-size:clamp(34px,4.4vw,58px);text-transform:uppercase;line-height:1.08;display:block}
+.bigcard .bs{display:block;color:#ffe6f1;margin-top:6px;font-size:14px;max-width:80%}
+.bigcard .bi{position:absolute;right:18px;top:16px;font-size:64px;filter:drop-shadow(0 10px 18px rgba(0,0,0,.4))}
+.bigcard .num{position:absolute;left:24px;top:20px;font-size:12px;font-weight:800;letter-spacing:4px;color:rgba(255,255,255,.75)}
+
+.radar{display:grid;grid-template-columns:1.1fr 1fr;gap:34px;align-items:center}
+#homeMap{height:360px;border-radius:6px;overflow:hidden;border:1px solid var(--line);box-shadow:0 30px 80px rgba(0,0,0,.5);pointer-events:none}
+.facts{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:22px}
+.fact{border-left:2px solid var(--pink);padding:4px 0 4px 14px}
+.fact b{display:block;font-family:var(--display);font-size:34px;font-weight:400;line-height:1;background:var(--grad-h);-webkit-background-clip:text;background-clip:text;color:transparent}
+.fact span{font-size:12.5px;color:var(--muted)}
+
+.services{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line);border:1px solid var(--line);margin-top:30px}
+.svc{display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:20px;min-height:150px;padding:20px;background:var(--ink);text-align:left;
+  font-size:13px;font-weight:800;letter-spacing:2px;text-transform:uppercase;transition:background .25s,color .25s}
+.svc:hover{background:linear-gradient(160deg,#2a0f3f,#4a1250);color:var(--sun)}
+.svc .ic{font-size:34px;line-height:1.12}
+.svc.soon{color:var(--muted)}
+.svc.soon::after{content:"Sắp có";font-size:10px;letter-spacing:2px;color:var(--pink)}
+
+.banners{display:flex;gap:18px;overflow-x:auto;scroll-snap-type:x mandatory;margin-top:30px;padding-bottom:6px;scrollbar-width:none}
+.banners::-webkit-scrollbar{display:none}
+.banner{flex:0 0 min(78%,720px);scroll-snap-align:start;position:relative;min-height:300px;border-radius:6px;overflow:hidden;padding:30px;display:flex;flex-direction:column;justify-content:flex-end;gap:8px;border:1px solid var(--line)}
+.banner small{align-self:flex-start;font-size:11px;font-weight:800;letter-spacing:3px;text-transform:uppercase;padding:5px 10px;background:rgba(0,0,0,.35);border-radius:3px}
+.banner b{font-family:var(--display);font-weight:400;text-transform:uppercase;font-size:clamp(34px,4.4vw,60px);line-height:1.06;max-width:80%}
+.banner span{max-width:70%;color:#ffe6f1}
+.banner em{position:absolute;right:26px;top:22px;font-style:normal;font-size:60px}
+.b1{background:linear-gradient(120deg,rgba(10,4,20,.85) 20%,transparent 80%),radial-gradient(80% 120% at 90% 100%,#ff9a4d,#ff3f86 40%,#4a1270 80%)}
+.b2{background:linear-gradient(120deg,rgba(10,4,20,.85) 20%,transparent 80%),radial-gradient(80% 120% at 90% 100%,#33e1d2,#2a6bd9 45%,#1d0d40 85%)}
+.b3{background:linear-gradient(120deg,rgba(10,4,20,.85) 20%,transparent 80%),radial-gradient(80% 120% at 90% 100%,#ffd36e,#ff8a3d 40%,#7a1a50 85%)}
+.dots{display:flex;gap:8px;margin-top:18px}
+.dots i{width:28px;height:3px;background:var(--line)}.dots i.on{background:var(--grad-h)}
+.promo2{display:flex;gap:16px;align-items:center;margin-top:26px;padding:22px;border:1px solid var(--line);border-radius:6px;background:linear-gradient(100deg,rgba(255,79,163,.12),transparent)}
+.promo2 .p-ic{font-size:34px}.promo2 small{color:var(--muted)}
+.sec-h{display:flex;justify-content:space-between;align-items:flex-end;gap:16px}
+.link{font-size:12px;font-weight:800;letter-spacing:2px;text-transform:uppercase;color:var(--sun);border-bottom:1px solid var(--sun);padding-bottom:2px}
+.foot{padding:50px clamp(16px,6vw,96px) 110px;color:var(--muted);font-size:12px;text-align:center;border-top:1px solid var(--line)}
+.foot .logo{font-size:44px;display:inline-block;margin-bottom:8px}
+.fab{position:absolute;right:24px;bottom:24px;z-index:600;height:56px;padding:0 22px;border-radius:999px;display:flex;align-items:center;gap:8px;color:#1a0820;font-weight:800;letter-spacing:1.5px;text-transform:uppercase;font-size:12.5px;
+  background:var(--grad-h);box-shadow:0 14px 36px rgba(255,60,140,.45)}
+.fab small{font-size:12.5px}
+@media (max-width:760px){.hero{padding-bottom:16vh}.title{margin-top:26px}.vista .palm-l{height:62%}.vista .palm-r{height:52%}.fab{padding:0;width:56px;justify-content:center}.fab small{display:none}
+  .big2,.radar{grid-template-columns:1fr}.services{grid-template-columns:repeat(2,1fr)}.bigcard{min-height:200px}#homeMap{height:260px}
+  .banner{flex-basis:88%;min-height:260px}.banner span{max-width:100%}.fab{right:16px;bottom:16px}}
+
+/* nút chính */
+.cta{display:block;width:100%;padding:17px 20px;border-radius:999px;font-family:var(--display);font-weight:400;font-size:20px;letter-spacing:1.5px;text-transform:uppercase;color:#1a0820;
+  background:var(--grad-h);box-shadow:0 14px 34px rgba(255,60,140,.35);transition:transform .2s,box-shadow .2s,filter .2s;text-align:center}
+.cta:hover{transform:translateY(-2px);filter:brightness(1.08)}
+.cta[disabled]{opacity:.35;box-shadow:none;cursor:default;transform:none;filter:grayscale(.5)}
+.dot{width:12px;height:12px;border-radius:50%;background:var(--pink);flex:none;box-shadow:0 0 12px var(--pink)}
+
+/* ---------- chọn điểm đến: trái là bảng, phải là bản đồ ---------- */
+#s-pick{display:grid;grid-template-columns:minmax(360px,460px) 1fr;grid-template-rows:auto auto 1fr auto;background:var(--night)}
+#s-pick > .bar,#s-pick > .route,#s-pick > .scroll,#s-pick > .pick-foot{grid-column:1;position:relative;z-index:2;background:var(--night)}
+#s-pick > .bar{grid-row:1}#s-pick > .route{grid-row:2}#s-pick > .scroll{grid-row:3;min-height:0}#s-pick > .pick-foot{grid-row:4}
+#pickMap{grid-column:2;grid-row:1 / span 4;min-height:0;background:#1a0a2c;position:relative}
+.bar{display:flex;align-items:center;gap:14px;padding:22px 22px 12px}
+.bar h2{font-family:var(--display);font-weight:400;text-transform:uppercase;font-size:34px;line-height:1;letter-spacing:.5px}
+.bar h2::after{content:"";display:block;width:54px;height:3px;margin-top:8px;background:var(--grad-h)}
+.back{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-size:20px;border:1px solid rgba(255,255,255,.25);flex:none}
+.back:hover{border-color:var(--pink);color:var(--pink)}
+.route{margin:6px 22px 10px;border:1px solid var(--line);border-radius:6px;padding:4px 14px;background:rgba(255,255,255,.03)}
+.route label{display:flex;align-items:center;gap:12px;padding:10px 0}
+.route label+label{border-top:1px solid var(--line)}
+.route .dot.from{background:var(--teal);box-shadow:0 0 12px var(--teal)}
+.route label.active{margin:0 -14px;padding:10px 14px;background:linear-gradient(90deg,rgba(255,79,163,.16),transparent);box-shadow:inset 3px 0 0 var(--pink)}
+.route input{border:0;outline:0;background:transparent;flex:1;min-width:0;font-weight:600}
+.route input::placeholder{color:var(--muted)}
+.route .hint{font-size:10px;font-weight:800;letter-spacing:1.5px;text-transform:uppercase;color:var(--pink);white-space:nowrap}
+.route .fld{flex:1;min-width:0;display:flex;flex-direction:column}
+.route .fld input{width:100%}
+.route .coord{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.route .coord:empty{display:none}
+.section-h{display:flex;align-items:center;justify-content:space-between;padding:16px 22px 8px;font-size:11px;font-weight:800;letter-spacing:3px;text-transform:uppercase;color:var(--muted)}
+.src{font-size:10.5px;font-weight:800;letter-spacing:1px;border-radius:3px;padding:4px 8px;background:rgba(51,225,210,.14);color:var(--teal);text-transform:none}
+.src.mock{background:rgba(255,195,90,.14);color:var(--warn)}
+.src.err{background:rgba(255,107,107,.15);color:var(--bad)}
+.item{display:flex;gap:14px;align-items:center;padding:14px 22px;width:100%;text-align:left;border-left:3px solid transparent;transition:background .2s,border-color .2s}
+.item:hover{background:rgba(255,79,163,.08);border-left-color:var(--pink)}
+.item[disabled]{cursor:default;opacity:.6}
+.item[disabled]:hover{background:none;border-left-color:transparent}
+.pin{width:46px;height:46px;border-radius:6px;display:grid;place-items:center;font-size:22px;flex:none;background:linear-gradient(150deg,#ff4f9a,#7a2bd9)}
+.pin.grey{background:rgba(255,255,255,.07)}
+.item .t{font-weight:800;font-size:15.5px}
+.item .s{font-size:12.5px;color:var(--muted)}
+.item .grow{flex:1;min-width:0}
+.badge{font-size:11px;font-weight:800;border-radius:3px;padding:4px 8px;white-space:nowrap;background:var(--grad-h);color:#1a0820}
+.badge.low{background:rgba(255,195,90,.16);color:var(--warn)}
+.flags{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
+.flag{font-size:10.5px;border:1px solid var(--line);border-radius:3px;padding:1px 6px;color:var(--muted)}
+.skel{height:66px;margin:8px 22px;border-radius:6px;background:linear-gradient(90deg,rgba(255,255,255,.04),rgba(255,79,163,.14),rgba(255,255,255,.04));background-size:200% 100%;animation:sh 1.2s infinite}
+@keyframes sh{to{background-position:-200% 0}}
+.note{margin:8px 22px;padding:12px 14px;border-radius:6px;background:rgba(255,255,255,.05);border-left:3px solid var(--warn);color:var(--muted);font-size:13px}
+.debug-btn{margin:16px 22px;font-size:11px;font-weight:800;letter-spacing:2px;text-transform:uppercase;color:var(--teal)}
+pre.debug{margin:0 22px 18px;padding:12px;border-radius:6px;background:#05020a;border:1px solid var(--line);color:#bdf5ee;font:12px/1.45 ui-monospace,Consolas,monospace;white-space:pre-wrap;word-break:break-all}
+.pick-foot{padding:14px 22px 22px;border-top:1px solid var(--line)}
+.map-tip{position:absolute;left:16px;bottom:16px;z-index:500;font-size:11px;font-weight:800;letter-spacing:1.5px;text-transform:uppercase;padding:8px 12px;border-radius:3px;background:rgba(9,5,15,.85);color:var(--sun);border:1px solid var(--line)}
+.mk{font-size:26px;line-height:1;filter:drop-shadow(0 2px 6px rgba(0,0,0,.6)) drop-shadow(0 0 10px rgba(255,79,163,.6))}
+.mk.dot-mk{width:18px;height:18px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 4px rgba(255,255,255,.15),0 0 18px currentColor}
+@media (max-width:860px){
+  #s-pick{display:flex;flex-direction:column}
+  #pickMap{flex:none;height:34%;min-height:190px;order:2}
+  #s-pick > .bar{order:0}#s-pick > .route{order:1}#s-pick > .scroll{order:3}#s-pick > .pick-foot{order:4}
+}
+
+/* ---------- xác nhận chuyến ---------- */
+#s-confirm{flex-direction:row}
+#map{flex:1;min-height:200px;background:#1a0a2c}
+.sheet{flex:0 0 min(460px,42%);position:relative;z-index:500;padding:30px 26px;overflow-y:auto;background:linear-gradient(180deg,var(--plum),var(--night) 40%);border-left:1px solid var(--line)}
+.sheet::before{content:"Chuyến đi";display:block;font-size:11px;font-weight:800;letter-spacing:4px;text-transform:uppercase;color:var(--pink);margin:44px 0 6px}
+.dest{display:flex;gap:14px;align-items:center;margin-bottom:22px}
+.dest .t{font-family:var(--display);font-weight:400;text-transform:uppercase;font-size:34px;line-height:1.12}
+.dest .s{font-size:12.5px;color:var(--muted);margin-top:4px}
+.ride{display:flex;align-items:center;gap:14px;padding:14px 16px;border:1px solid var(--line);border-radius:6px;margin-bottom:10px;width:100%;text-align:left;transition:border-color .2s,background .2s}
+.ride:hover{border-color:rgba(255,79,163,.5)}
+.ride.on{border-color:var(--pink);background:linear-gradient(90deg,rgba(255,79,163,.18),rgba(122,43,217,.08));box-shadow:0 0 0 1px var(--pink) inset}
+.ride .grow{flex:1}.ride .t{font-weight:800}.ride .s{font-size:12.5px;color:var(--muted)}
+.ride b{white-space:nowrap;font-family:var(--display);font-weight:400;font-size:22px;color:var(--sun)}
+.map-back{position:absolute;top:22px;left:22px;z-index:600;background:rgba(9,5,15,.85)}
+@media (max-width:860px){#s-confirm{flex-direction:column}.sheet{flex:none;max-height:58%;border-left:0;border-top:1px solid var(--line)}.sheet::before{margin-top:0}}
+
+/* bản đồ tông hoàng hôn: đảo màu nền bản đồ rồi phủ lớp hồng tím (nhãn vẫn đọc được) */
+.leaflet-container{background:#1a0a2c;font-family:"Be Vietnam Pro",sans-serif}
+.leaflet-tile-pane{filter:invert(1) hue-rotate(195deg) brightness(.82) contrast(1.05) saturate(.75)}
+.leaflet-container::after{content:"";position:absolute;inset:0;z-index:399;pointer-events:none;
+  background:linear-gradient(180deg,rgba(122,43,217,.22),rgba(255,79,163,.16) 60%,rgba(255,138,61,.14));mix-blend-mode:screen}
+.leaflet-tooltip{background:rgba(9,5,15,.92);color:var(--text);border:1px solid var(--pink);border-radius:3px;font-weight:600}
+.leaflet-tooltip-top:before{border-top-color:var(--pink)}
+.leaflet-control-attribution{background:rgba(9,5,15,.7)!important;color:var(--muted)!important}
+.leaflet-control-attribution a{color:var(--muted)!important}
+
+/* ---------- cài đặt ---------- */
+.overlay{position:absolute;inset:0;background:rgba(5,2,10,.7);backdrop-filter:blur(6px);z-index:900;display:flex;align-items:center;justify-content:center;padding:16px}
+.overlay.hidden{display:none}
+.panel{width:min(460px,100%);padding:28px;border-radius:6px;background:linear-gradient(180deg,var(--plum),var(--night));border:1px solid var(--line);box-shadow:0 30px 80px rgba(0,0,0,.6)}
+.panel h3{font-family:var(--display);font-weight:400;text-transform:uppercase;font-size:34px;line-height:1.12;margin-bottom:18px;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.field{display:block;margin-bottom:14px;font-size:11px;font-weight:800;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted)}
+.field input,.field select{display:block;width:100%;margin-top:6px;padding:12px 14px;border:1px solid var(--line);border-radius:4px;background:rgba(0,0,0,.35);font-size:14px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--text)}
+.field select option{background:var(--night)}
+.field input:focus,.field select:focus{outline:0;border-color:var(--pink)}
+.field input:disabled{opacity:.55}
+.acct{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;margin-bottom:16px;border-radius:4px;background:rgba(255,255,255,.05);font-size:13px;color:var(--muted)}
+.acct b{display:block;font-size:14px;color:var(--text)}
+.acct .link{color:var(--bad);border-color:var(--bad)}
+.toast{position:absolute;left:50%;top:84px;transform:translate(-50%,10px);z-index:950;max-width:min(520px,calc(100% - 32px));padding:14px 20px;border-radius:4px;font-size:14px;font-weight:600;
+  background:rgba(9,5,15,.94);border:1px solid var(--pink);box-shadow:0 10px 40px rgba(255,60,140,.3);transition:opacity .25s,transform .25s;opacity:0;pointer-events:none}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.side{display:none}
+
+/* ---------- đăng nhập ---------- */
+#s-login{z-index:950;align-items:center;justify-content:center;overflow-y:auto;padding:24px 16px}
+#s-login.hidden{display:none}
+#loginForm{position:relative;z-index:2;width:min(440px,100%);padding:32px;border-radius:6px;background:rgba(14,5,24,.78);backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.18);box-shadow:0 30px 90px rgba(0,0,0,.6)}
+.login-logo{font-size:12px;font-weight:800;letter-spacing:5px;color:var(--pink);text-transform:uppercase}
+.login-h{font-family:var(--display);font-weight:400;text-transform:uppercase;font-size:72px;line-height:1.08;margin:8px 0 6px;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.login-sub{color:#ffe6f1;margin-bottom:22px;font-size:14px}
+.login-err{color:var(--bad);font-size:13px;min-height:18px;margin:2px 0 6px}
+.login-go{text-decoration:none}
+.login-hint{font-size:12px;color:var(--muted);margin-top:18px;line-height:1.6}
+.login-hint b{color:var(--text)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}.reveal{opacity:1;transform:none}}
+</style>
+</head>
+<body>
+<template id="vistaTpl">
+  <div class="vista" aria-hidden="true">
+    <div class="stars"></div><div class="glow"></div><div class="sun"></div>
+    <svg class="skyline" viewBox="0 0 1200 200" preserveAspectRatio="none"><path fill="#2a0c3e" d="M0 200V140h40v-30h30v30h20V90h45v50h25v-70h30v70h20v-40h35v40h40V60h20V30h12v30h18v80h30v-50h40v50h25V100h30v40h30V70h50v70h20v-30h40v30h30V40h14V10h8v30h14v100h30v-60h45v60h20v-40h30v40h40V80h25v60h30v-30h35v30h40V50h30v90h25v-50h40v50h30v-20h40v20h20v60z"/><path fill="#3d1255" opacity=".8" d="M0 200v-40h60v-20h40v20h60v-30h50v30h80v-15h40v15h90v-25h50v25h70v-20h40v20h90v-30h60v30h70v-15h40v15h80v-25h50v25h80v-20h40v20h80v40z"/></svg>
+    <div class="sea"></div>
+    <svg class="palm-l" viewBox="0 0 300 700" fill="#12051c"><path d="M150 700c6-120 2-260-30-420l14-4c34 160 40 300 32 424z"/><path d="M128 286c-40-40-98-52-128-40 40-4 86 18 110 52zM128 286c-20-56-70-90-112-92 40 14 76 50 94 100zM132 282c4-60 40-104 80-116-30 26-52 66-58 120zM134 284c40-36 104-40 140-24-44-2-92 12-124 40zM134 290c50-6 104 22 126 60-34-26-80-44-122-44zM126 292c-46 4-92 40-106 82 24-34 64-62 108-66z"/><circle cx="128" cy="294" r="10"/></svg>
+    <svg class="palm-r" viewBox="0 0 300 700" fill="#12051c"><path d="M150 700c6-120 2-260-30-420l14-4c34 160 40 300 32 424z"/><path d="M128 286c-40-40-98-52-128-40 40-4 86 18 110 52zM128 286c-20-56-70-90-112-92 40 14 76 50 94 100zM132 282c4-60 40-104 80-116-30 26-52 66-58 120zM134 284c40-36 104-40 140-24-44-2-92 12-124 40zM134 290c50-6 104 22 126 60-34-26-80-44-122-44zM126 292c-46 4-92 40-106 82 24-34 64-62 108-66z"/><circle cx="128" cy="294" r="10"/></svg>
+    <div class="grain"></div>
+  </div>
+</template>
+<div class="phone" id="phone">
+  <span id="clock">9:41</span>
+
+  <!-- 0. Đăng nhập (Cognito, chỉ hiện khi server demo bật đăng nhập) -->
+  <section class="screen hidden" id="s-login">
+    <div data-vista></div>
+    <div id="loginForm">
+      <div class="login-logo">Home / Office · demo</div>
+      <div class="login-h">Đi Đâu</div>
+      <div class="login-sub">Đăng nhập để xem gợi ý Nhà / Công ty của bạn</div>
+      <div class="login-err" id="loginErr" role="alert"></div>
+      <a class="cta login-go" href="/auth/login" id="loginBtn">Đăng nhập</a>
+      <div class="login-hint">Bấm Đăng nhập, app chuyển sang trang đăng nhập của Amazon Cognito (OAuth 2.0, Authorization Code + PKCE).
+        Đăng nhập xong Cognito đưa bạn quay lại đây; app không nhìn thấy mật khẩu.<br><br>
+        Tài khoản demo: <b>userNNN@example.com</b>, NNN là mã user GeoLife (ví dụ <b>user153@example.com</b>), chỉ xem được gợi ý của chính mình.
+        <b>admin@example.com</b> xem được mọi user. Mật khẩu do người chạy demo đặt.</div>
+    </div>
+  </section>
+
+  <!-- 1. Trang chủ: trang cuộn kiểu điện ảnh -->
+  <section class="screen" id="s-home">
+    <header class="topnav" id="topnav">
+      <div class="logo">Đi Đâu<small>Home · Office</small></div>
+      <nav class="pillnav">
+        <button class="on" aria-label="Trang chủ" data-jump="top"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg><span>Trang chủ</span></button>
+        <button aria-label="Hoạt động" data-jump="chap-ride"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Đặt xe</span></button>
+        <button aria-label="Thông báo" data-jump="chap-news"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span>Tin mới</span></button>
+        <button aria-label="Tài khoản"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span>Cài đặt</span></button>
+      </nav>
+      <button class="chip" id="userChip" title="Đổi người dùng">👤 <span id="userLabel">002</span></button>
+    </header>
+
+    <div class="home-scroll" id="homeScroll">
+      <div class="hero" id="hero">
+        <div data-vista></div>
+        <div class="hero-txt">
+          <span class="hello">Chào buổi chiều</span>
+          <h1 class="title">Đi Đâu</h1>
+          <p class="tag">Mở ô tìm kiếm là thấy ngay Nhà và Công ty của bạn, đoán từ chính lịch sử đi lại.</p>
+          <div class="search-row">
+            <button class="search" data-go="pick"><span class="mag"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></span><span class="grow">Bạn muốn đi đâu?</span><kbd>ĐI</kbd></button>
+            <button class="round" id="locateBtn" aria-label="Lấy vị trí của tôi"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.5"/><circle cx="12" cy="12" r="8"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3"/></svg></button>
+          </div>
+        </div>
+        <div class="scroll-cue"><span>Cuộn xuống</span><i></i></div>
+      </div>
+
+      <section class="chap" id="chap-ride">
+        <div class="chap-k reveal">Chương 01</div>
+        <h2 class="chap-h reveal">Về nhà.<br><span class="g">Đến sở.</span></h2>
+        <p class="chap-p reveal">Model đọc hàng nghìn điểm GPS, tìm nơi bạn hay ở ban đêm và nơi bạn hay ở giờ hành chính, rồi đặt sẵn hai điểm đến đó lên đầu danh sách.</p>
+        <div class="big2">
+          <button class="bigcard c1 reveal" data-go="pick"><span class="num">01 / ĐẶT XE</span><span class="bi">🚕</span><span class="bt">Đặt xe ngay</span><span class="bs">Gợi ý Nhà / Công ty từ Home/Office API</span></button>
+          <button class="bigcard c2 reveal" id="payCard"><span class="num">02 / VÍ</span><span class="bi">💳</span><span class="bt">Thanh toán</span><span class="bs">Thẻ, ví, hoá đơn (chưa có trong bản demo)</span></button>
+        </div>
+      </section>
+      <div class="band"></div>
+
+      <section class="chap">
+        <div class="radar">
+          <div>
+            <div class="chap-k reveal">Chương 02</div>
+            <h2 class="chap-h reveal">Bạn đang<br><span class="g">ở đây.</span></h2>
+            <p class="chap-p reveal">Điểm đón lấy từ GPS thật của trình duyệt. Dữ liệu GeoLife nằm ở Bắc Kinh, nên có thể chuyển điểm đón sang Bắc Kinh trong Cài đặt.</p>
+            <div class="facts reveal">
+              <div class="fact"><b>182</b><span>người dùng GeoLife</span></div>
+              <div class="fact"><b>2</b><span>model: heuristic-v1, dbscan-v2</span></div>
+            </div>
+          </div>
+          <div id="homeMap" class="reveal" aria-hidden="true"></div>
+        </div>
+      </section>
+      <div class="band"></div>
+
+      <section class="chap">
+        <div class="sec-h"><div><div class="chap-k reveal">Chương 03</div><h2 class="chap-h reveal">Dịch vụ</h2></div><button class="link" id="seeAll">Xem tất cả</button></div>
+        <div class="services reveal">
+          <button class="svc" data-go="pick"><span class="ic">🚗</span>Ô tô</button>
+          <button class="svc" data-go="pick"><span class="ic">🛵</span>Xe máy</button>
+          <button class="svc soon"><span class="ic">🎁</span>Thẻ quà tặng</button>
+          <button class="svc soon"><span class="ic">🪧</span>Liên tỉnh</button>
+          <button class="svc soon"><span class="ic">💎</span>Hội viên</button>
+          <button class="svc soon"><span class="ic">🔑</span>Thuê xe tự lái</button>
+          <button class="svc" data-go="pick"><span class="ic">📅</span>Hẹn giờ</button>
+          <button class="svc soon"><span class="ic">🧳</span>Thuê theo giờ</button>
+        </div>
+      </section>
+      <div class="band"></div>
+
+      <section class="chap" id="chap-news">
+        <div class="chap-k reveal">Chương 04</div>
+        <h2 class="chap-h reveal">Tin <span class="g">mới</span></h2>
+        <div class="banners reveal" id="banners">
+          <div class="banner b1"><em>🏠 🏢</em><small>Tính năng mới</small><b>Gợi ý Nhà &amp; Công ty</b><span>Mở ô "Bạn muốn đi đâu?" là thấy ngay điểm đến quen thuộc, tính từ lịch sử đi lại của bạn.</span></div>
+          <div class="banner b2"><em>🗺️</em><small>Bản demo</small><b>Dữ liệu GeoLife</b><span>Gợi ý lấy từ lần chạy model gần nhất qua Home/Office API.</span></div>
+          <div class="banner b3"><em>🎟️</em><small>Ưu đãi (giả)</small><b>Giảm 25% chuyến đầu</b><span>Chỉ để trang trí, không áp dụng thật.</span></div>
+        </div>
+        <div class="dots" id="bdots"><i class="on"></i><i></i><i></i></div>
+        <div class="promo2 reveal"><span class="p-ic">💳</span><span><b>Liên kết ví điện tử</b><br><small>Thanh toán một chạm, hoàn tiền cho chuyến đầu (giả lập)</small></span></div>
+      </section>
+
+      <footer class="foot"><div class="logo">Đi Đâu</div><br>Bản demo cho dự án Home/Office. Gợi ý gọi <code>/api/users/{id}/home-office</code> qua server demo; ưu đãi và giá cước là giả lập.</footer>
+    </div>
+    <button class="fab" id="fabGift" aria-label="Ưu đãi"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="13" rx="2"/><path d="M12 8v13M3 12h18M12 8S10 3 7.5 4.5 9 8 12 8zM12 8s2-5 4.5-3.5S15 8 12 8z"/></svg><small>Ưu đãi</small></button>
+  </section>
+
+  <!-- 2. Chọn địa điểm -->
+  <section class="screen hidden" id="s-pick">
+    <div class="bar"><button class="back" data-go="home" aria-label="Quay lại">←</button><h2>Chọn điểm đến</h2></div>
+    <div class="route">
+      <label id="lblFrom"><span class="dot from"></span><span class="fld"><input id="fromInput" value="Vị trí hiện tại"><small class="coord" id="coordFrom"></small></span><span class="hint" id="hintFrom"></span></label>
+      <label id="lblDest" class="active"><span class="dot"></span><span class="fld"><input id="destInput" placeholder="Nhập địa chỉ, hoặc chạm bản đồ"><small class="coord" id="coordDest"></small></span><span class="hint" id="hintDest">chạm map để chọn</span></label>
+    </div>
+    <div id="pickMap"><div class="map-tip" id="mapTip">Chạm bản đồ để đặt điểm đến</div></div>
+    <div class="scroll" id="pickScroll">
+      <div class="section-h"><span>Gợi ý cho bạn</span><span class="src" id="srcPill">…</span></div>
+      <div id="suggest"></div>
+      <div class="section-h"><span id="recentH">Tìm gần đây</span></div>
+      <div id="recent"></div>
+      <button class="debug-btn" id="debugBtn">Xem lời gọi API ▾</button>
+      <pre class="debug" id="debug" hidden></pre>
+    </div>
+    <div class="pick-foot"><button class="cta" id="goConfirm" disabled>Chọn điểm đến</button></div>
+  </section>
+
+  <!-- 3. Xác nhận chuyến -->
+  <section class="screen hidden" id="s-confirm">
+    <button class="back map-back" data-go="pick" aria-label="Quay lại">←</button>
+    <div id="map"></div>
+    <div class="sheet">
+      <div class="dest"><div class="pin" id="cPin">🏠</div><div class="grow"><div class="t" id="cTitle">Nhà</div><div class="s" id="cSub"></div></div></div>
+      <div id="rides"></div>
+      <button class="cta" style="margin:14px 0 0" id="bookBtn">Đặt xe</button>
+    </div>
+  </section>
+
+  <!-- Cài đặt demo -->
+  <div class="overlay hidden" id="settings">
+    <div class="panel">
+      <h3>Cài đặt demo</h3>
+      <div class="acct" id="acctBox" hidden><span><b id="acctEmail"></b><span id="acctRole"></span></span><button class="link" id="logoutBtn">Đăng xuất</button></div>
+      <label class="field"><span id="setUserLbl">Mã người dùng (user GeoLife, ví dụ 002)</span>
+        <input id="setUser" list="userList" maxlength="64" autocomplete="off"><datalist id="userList"></datalist></label>
+      <label class="field">Nguồn dữ liệu
+        <select id="setMode"><option value="auto">Gọi API, lỗi kết nối thì dùng dữ liệu mẫu</option><option value="api">Chỉ gọi API</option><option value="mock">Chỉ dữ liệu mẫu</option></select></label>
+      <label class="field">Điểm đón
+        <select id="setLoc"><option value="gps">Vị trí thật (GPS của trình duyệt)</option><option value="beijing">Giả lập ở Bắc Kinh (gần dữ liệu GeoLife)</option></select></label>
+      <button class="cta" style="margin:8px 0 0" id="saveSet">Lưu</button>
+    </div>
+  </div>
+  <div class="toast" id="toast"></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+"use strict";
+// Điểm đón giả định: trung tâm Bắc Kinh (dữ liệu GeoLife chủ yếu ở đây)
+const PICKUP = {lat: 39.9087, lon: 116.3975};
+
+// Dữ liệu mẫu (KHÔNG phải kết quả model): chỉ dùng khi API không chạy, cùng dạng với spec 0.3.0
+const MOCK = {
+  "002": {user_id:"002", home:{lat:39.9263, lon:116.3372, confidence:100.0, n_votes:66}, office:{lat:39.8998, lon:116.3853, confidence:100.0, n_votes:44}, flags:[]},
+  "010": {user_id:"010", home:{lat:39.9752, lon:116.3301, confidence:null, n_votes:5}, office:{lat:39.9836, lon:116.3172, confidence:62.5, n_votes:12}, flags:["few_nights","unstable_office"]},
+  "035": {user_id:"035", home:{lat:40.0094, lon:116.3203, confidence:88.0, n_votes:31}, office:null, flags:["home_eq_office"]},
+  "041": {user_id:"041", home:null, office:null, flags:["no_stays"]},
+};
+const FLAG_TEXT = {
+  no_stays:"không có điểm dừng", no_night:"không có phiếu đêm", no_workday:"không có phiếu ngày làm việc",
+  few_nights:"ít đêm (<7)", few_workdays:"ít ngày làm việc (<7)", home_eq_office:"công ty trùng nhà",
+  unstable_home:"nhà chưa ổn định", unstable_office:"công ty chưa ổn định", multi_timezone:"nhiều múi giờ"
+};
+const RECENT = [
+  {t:"Sân bay quốc tế Bắc Kinh", s:"Thuận Nghĩa, Bắc Kinh", lat:40.0799, lon:116.6031},
+  {t:"Đại học Thanh Hoa", s:"Hải Điến, Bắc Kinh", lat:40.0000, lon:116.3264},
+];
+
+// ---------- trạng thái & lưu cài đặt (localStorage có thể bị chặn) ----------
+const store = {
+  get(k, d){ try { return localStorage.getItem("ridedemo."+k) ?? d; } catch { return d; } },
+  set(k, v){ try { localStorage.setItem("ridedemo."+k, v); } catch {} }
+};
+const qs = new URLSearchParams(location.search);
+const state = {
+  user: qs.get("user") || store.get("user", "002"),
+  ver: "",  // không chọn version: API tự chọn theo canary
+  mode: qs.get("mode") || store.get("mode", location.protocol === "file:" ? "mock" : "auto"),
+  last: null,     // kết quả lần gọi gần nhất
+  pickup: {...PICKUP, icon:"📍", t:"Vị trí hiện tại", s:"39.9087, 116.3975"},
+  dest: null,
+  loc: qs.get("loc") || store.get("loc", "gps"),
+  active: "dest", // ô đang chọn: chạm map sẽ đặt điểm cho ô này
+};
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+// ---------- hiệu ứng giao diện: tranh hoàng hôn, cuộn điện ảnh, hiện dần ----------
+document.querySelectorAll("[data-vista]").forEach(el => el.replaceWith($("vistaTpl").content.cloneNode(true)));
+const hs = $("homeScroll"), hero = $("hero");
+hs.addEventListener("scroll", () => {
+  const p = Math.min(1, hs.scrollTop / Math.max(1, hero.offsetHeight));
+  hero.style.setProperty("--p", p.toFixed(3));
+  $("topnav").classList.toggle("solid", hs.scrollTop > hero.offsetHeight * .6);
+}, {passive: true});
+if ("IntersectionObserver" in window) {
+  const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }),
+    {root: hs, threshold: .15});
+  document.querySelectorAll(".reveal").forEach((el, i) => { el.style.transitionDelay = (i % 3) * 90 + "ms"; io.observe(el); });
+} else document.querySelectorAll(".reveal").forEach(el => el.classList.add("in"));
+document.querySelectorAll("[data-jump]").forEach(b => b.addEventListener("click", () => {
+  const id = b.dataset.jump; hs.scrollTo({top: id === "top" ? 0 : $(id).offsetTop - 60, behavior: "smooth"});
+  document.querySelectorAll(".pillnav button").forEach(x => x.classList.toggle("on", x === b));
+}));
+function toast(msg){ const t=$("toast"); t.textContent=msg; t.classList.add("show"); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove("show"),2600); }
+
+// ---------- điều hướng ----------
+function go(name){
+  for (const s of ["home","pick","confirm"]) $("s-"+s).classList.toggle("hidden", s !== name && s !== "home");
+  if (name === "home") { $("s-pick").classList.add("hidden"); $("s-confirm").classList.add("hidden"); }
+  if (name === "pick") { $("s-confirm").classList.add("hidden"); setTimeout(initPickMap, 260); if (!state.loadedFor || state.loadedFor !== key()) loadSuggestions(); }
+}
+document.addEventListener("click", e => { const b = e.target.closest("[data-go]"); if (b) go(b.dataset.go); });
+document.querySelectorAll(".svc.soon").forEach(b => b.onclick = () => toast("Bản demo chỉ có đặt xe."));
+const tick = () => { const d = new Date(); $("clock").textContent = d.getHours() + ":" + String(d.getMinutes()).padStart(2,"0"); };
+tick(); setInterval(tick, 30000);
+$("payCard").onclick = $("seeAll").onclick = $("fabGift").onclick = () => toast("Bản demo chỉ có đặt xe.");
+$("banners").addEventListener("scroll", e => { const el=e.target, k=Math.round(el.scrollLeft/el.clientWidth);
+  $("bdots").querySelectorAll("i").forEach((d,i)=>d.classList.toggle("on", i===k)); });
+const key = () => [state.user, state.ver, state.mode].join("|");
+
+// ---------- gọi API ----------
+async function fetchHomeOffice(){
+  const q = state.ver ? "?model_version=" + encodeURIComponent(state.ver) : "";
+  const path = "/api/users/" + encodeURIComponent(state.user) + "/home-office" + q;
+  const dbg = {request: "GET " + path, mode: state.mode};
+  if (state.mode === "mock") return mockResult(dbg, "đang chọn chỉ dùng dữ liệu mẫu");
+  const t0 = performance.now();
+  let res, body;
+  try {
+    const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 8000);
+    res = await fetch(path, {headers:{Accept:"application/json"}, signal: ctl.signal});
+    clearTimeout(timer);
+    body = await res.json().catch(() => ({code:"bad_response", message:"không phải JSON"}));
+  } catch (err) {
+    dbg.error = String(err);
+    return state.mode === "auto" ? mockResult(dbg, "không gọi được server demo") : {kind:"error", status:0, body:{code:"network", message:String(err)}, dbg};
+  }
+  Object.assign(dbg, {status: res.status, ms_browser: Math.round(performance.now() - t0),
+    ms_api: res.headers.get("X-Upstream-Ms"), upstream: res.headers.get("X-Upstream-Path"),
+    x_model_version: res.headers.get("X-Model-Version"), body});
+  if (res.status === 502 && body.code === "api_unavailable" && state.mode === "auto") return mockResult(dbg, "API không chạy");
+  if (res.ok) return {kind:"api", body, dbg};
+  if (res.status === 404 && body.code === "user_not_found") return {kind:"notfound", body, dbg};
+  if (res.status === 401 && body.code === "login_required") showLogin("Phiên đăng nhập đã hết, đăng nhập lại.");
+  return {kind:"error", status: res.status, body, dbg};
+}
+function mockResult(dbg, why){
+  const m = MOCK[state.user];
+  dbg.fallback = "dữ liệu mẫu (" + why + ")";
+  if (!m) { dbg.body = {code:"user_not_found"}; return {kind:"notfound", mock:true, body:dbg.body, dbg}; }
+  const body = {...m, model_version: (state.ver || "heuristic-v1") + " (mẫu)"};
+  dbg.body = body;
+  return {kind:"api", mock:true, body, dbg};
+}
+
+// ---------- vẽ gợi ý ----------
+function km(a, b){
+  const R=6371, r=x=>x*Math.PI/180, dLa=r(b.lat-a.lat), dLo=r(b.lon-a.lon);
+  const h=Math.sin(dLa/2)**2+Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(dLo/2)**2;
+  return 2*R*Math.asin(Math.sqrt(h));
+}
+function confBadge(loc){
+  if (loc.confidence == null) return `<span class="badge low">${loc.n_votes} phiếu, chưa đủ để chấm</span>`;
+  const c = Math.round(loc.confidence);
+  return `<span class="badge ${c < 70 ? "low" : ""}">Độ chắc ${c}%</span>`;
+}
+function suggestionRow(kind, loc, flags){
+  const icon = kind === "home" ? "🏠" : "🏢", title = kind === "home" ? "Nhà" : "Công ty";
+  const myFlags = flags.filter(f => kind === "home" ? /night|home|stays|timezone/.test(f) : /workday|office|stays|timezone/.test(f));
+  const fl = myFlags.length ? `<div class="flags">${myFlags.map(f=>`<span class="flag">${esc(FLAG_TEXT[f]||f)}</span>`).join("")}</div>` : "";
+  if (!loc) {
+    return `<button class="item" disabled><span class="pin grey">${icon}</span><span class="grow"><div class="t">${title}</div>
+      <div class="s">Chưa xác định được</div>${fl}</span></button>`;
+  }
+  const d = km(state.pickup, loc);
+  return `<button class="item" data-pick="${kind}"><span class="pin">${icon}</span><span class="grow"><div class="t">${title}</div>
+    <div class="s addr">${esc(addrText(loc))}</div><div class="s">${fmt(loc)} · cách ${d.toFixed(1)} km · ${loc.n_votes} ${kind==="home"?"đêm":"ngày làm việc"}</div>${fl}</span>${confBadge(loc)}</button>`;
+}
+async function loadSuggestions(){
+  state.loadedFor = key();
+  $("userLabel").textContent = state.user;
+  $("suggest").innerHTML = '<div class="skel"></div><div class="skel"></div>';
+  $("srcPill").className = "src"; $("srcPill").textContent = "đang gọi API…";
+  const r = await fetchHomeOffice();
+  if (state.loadedFor !== key()) return;   // đã đổi user trong lúc chờ
+  state.last = r;
+  const pill = $("srcPill");
+  if (r.mock) { pill.className = "src mock"; pill.textContent = "Dữ liệu mẫu"; }
+  else if (r.kind === "error") { pill.className = "src err"; pill.textContent = "Lỗi API " + (r.status || ""); }
+  else { pill.className = "src"; pill.textContent = "API · " + (r.dbg.x_model_version || r.body.model_version || "?"); }
+
+  if (r.kind === "api") {
+    const b = r.body, flags = b.flags || [];
+    $("suggest").innerHTML = suggestionRow("home", b.home, flags) + suggestionRow("office", b.office, flags)
+      + (r.mock ? `<div class="note">API không trả lời nên đang hiện dữ liệu mẫu, không phải kết quả model. Chạy API rồi bấm 👤 → Lưu để thử lại.</div>` : "");
+  } else if (r.kind === "notfound") {
+    $("suggest").innerHTML = `<div class="note">Chưa có gợi ý cho người dùng ${esc(state.user)} (chưa qua lần chạy model nào). App thật sẽ ẩn mục này.${r.mock ? " Dữ liệu mẫu chỉ có 002, 010, 035, 041." : ""}</div>`;
+  } else {
+    const msg = r.body && (r.body.code + ": " + (r.body.message || "")) || "lỗi";
+    $("suggest").innerHTML = `<div class="note">Không lấy được gợi ý (${esc(msg)}). App vẫn cho tìm điểm đến bình thường.</div>`;
+  }
+  $("debug").textContent = JSON.stringify(r.dbg, null, 2);
+  drawSuggestionMarkers();
+  if (r.kind === "api") addrForSuggestions(r.body);
+}
+$("suggest").addEventListener("click", e => {
+  const b = e.target.closest("[data-pick]"); if (!b || !state.last) return;
+  const kind = b.dataset.pick, loc = state.last.body[kind];
+  choosePlace(kind);
+});
+$("recent").innerHTML = RECENT.map((p,i)=>`<button class="item" data-recent="${i}"><span class="pin grey">🕘</span><span class="grow"><div class="t">${esc(p.t)}</div><div class="s">${esc(p.s)}</div></span></button>`).join("");
+$("recent").addEventListener("click", e => { const b=e.target.closest("[data-recent]"); if (b){ const p=RECENT[+b.dataset.recent]; setPoint(state.active, {icon:"🕘",...p}, true); } });
+// ---------- bản đồ chọn điểm ----------
+let pmap, pLayers = {}, sugLayer;
+// Nền bản đồ: Esri (nhãn tiếng Anh) khi nhìn xa; Esri không có dữ liệu chi tiết ở Trung Quốc
+// nên zoom gần hơn ESRI_MAX thì tự đổi sang CARTO Voyager (dữ liệu OpenStreetMap, đủ mọi mức zoom).
+// Đổi ngưỡng bằng ?esrimax=15 trên URL nếu muốn.
+const ESRI_MAX = +(new URLSearchParams(location.search).get("esrimax") || 13);
+function addBase(m){
+  const esri = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
+    {maxZoom:19, attribution:"Tiles © Esri"});
+  const carto = L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
+    {subdomains:"abcd", maxZoom:20, attribution:"© OpenStreetMap © CARTO"});
+  const sync = () => {
+    const want = m.getZoom() > ESRI_MAX ? carto : esri, other = want === esri ? carto : esri;
+    if (!m.hasLayer(want)) want.addTo(m);
+    if (m.hasLayer(other)) m.removeLayer(other);
+  };
+  m.on("zoomend", sync);
+  m.whenReady(sync);
+  return m;
+}
+const fmt = p => `${p.lat.toFixed(4)}, ${p.lon.toFixed(4)}`;
+const PICKED = "Điểm đã chọn trên bản đồ";
+// tên địa điểm cho 1 tọa độ: lấy từ cache; chưa có thì "đang tra…"; tra lỗi thì mới dùng tọa độ
+function addrText(p){
+  const k = p.lat.toFixed(5) + "," + p.lon.toFixed(5);
+  if (!(k in addrCache)) return "đang tra tên địa điểm…";
+  const a = addrCache[k];
+  return a ? ([a.name, a.area].filter(Boolean).join(", ") || "Không tra được tên địa điểm") : "Không tra được tên địa điểm";
+}
+function cachedAddr(p){ const a = addrCache[p.lat.toFixed(5) + "," + p.lon.toFixed(5)]; return a || null; }
+const icon = (html, cls="mk") => window.L && L.divIcon({html:`<div class="${cls}">${html}</div>`, className:"", iconSize:[24,24], iconAnchor:[12,22]});
+function initPickMap(){
+  if (!window.L) { $("mapTip").textContent = "Không tải được bản đồ (cần mạng). Vẫn nhập được tọa độ."; return; }
+  if (!pmap) {
+    pmap = L.map("pickMap", {zoomControl:false}).setView([PICKUP.lat, PICKUP.lon], 12);
+    addBase(pmap);
+    pmap.on("click", e => setPoint(state.active, {icon:"📍", t:"Điểm đã chọn trên bản đồ", lat:e.latlng.lat, lon:e.latlng.lng}));
+    drawPoint("from"); drawPoint("dest"); drawSuggestionMarkers();
+  }
+  pmap.invalidateSize();
+}
+function drawPoint(which){
+  if (!pmap) return;
+  const p = which === "from" ? state.pickup : state.dest;
+  if (pLayers[which]) pLayers[which].remove();
+  if (!p) return;
+  const ic = which === "from" ? icon("", "mk dot-mk\" style=\"background:#33e1d2;color:#33e1d2") : icon("", "mk dot-mk\" style=\"background:#ff4fa3;color:#ff4fa3");
+  pLayers[which] = L.marker([p.lat, p.lon], {icon: ic, draggable: true, zIndexOffset: 1000})
+    .bindTooltip(which === "from" ? "Điểm đón (kéo để đổi)" : "Điểm đến (kéo để đổi)")
+    .on("dragend", e => { const ll = e.target.getLatLng(); setPoint(which, {icon:"📍", t:"Điểm đã chọn trên bản đồ", lat:ll.lat, lon:ll.lng}); })
+    .addTo(pmap);
+}
+function drawSuggestionMarkers(){
+  if (!pmap) return;
+  if (sugLayer) sugLayer.remove();
+  const b = state.last && state.last.kind === "api" ? state.last.body : null;
+  const pts = [];
+  sugLayer = L.layerGroup();
+  for (const kind of ["home", "office"]) {
+    const loc = b && b[kind]; if (!loc) continue;
+    pts.push([loc.lat, loc.lon]);
+    const name = kind === "home" ? "Nhà" : "Công ty";
+    const conf = loc.confidence == null ? `${loc.n_votes} phiếu` : `độ chắc ${Math.round(loc.confidence)}%`;
+    L.marker([loc.lat, loc.lon], {icon: icon(kind === "home" ? "🏠" : "🏢")})
+      .bindTooltip(`${name} · ${conf}`, {direction:"top", offset:[0,-18]})
+      .on("click", () => choosePlace(kind)).addTo(sugLayer);
+  }
+  sugLayer.addTo(pmap);
+  // điểm đón ở xa (ví dụ GPS thật ở Việt Nam, dữ liệu GeoLife ở Bắc Kinh) thì chỉ khung theo gợi ý
+  if (pts.length && pts.every(q => km(state.pickup, {lat:q[0], lon:q[1]}) < 50)) pts.push([state.pickup.lat, state.pickup.lon]);
+  if (pts.length > 1) pmap.fitBounds(pts, {padding:[36,36], maxZoom:ESRI_MAX});
+  else if (pts.length === 1) pmap.setView(pts[0], ESRI_MAX);
+}
+function choosePlace(kind){
+  const loc = state.last.body[kind];
+  const a = cachedAddr(loc);
+  setPoint(state.active, {icon: kind==="home"?"🏠":"🏢", t: kind==="home"?"Nhà":"Công ty", lat: loc.lat, lon: loc.lon, ...(a ? {addr: a} : {})}, true);
+}
+function setPoint(which, p, fly){
+  if (!p.addr && cachedAddr(p)) p = {...p, addr: cachedAddr(p)};
+  if (p.t === PICKED && p.addr && p.addr.name) p = {...p, t: p.addr.name};
+  p = {...p, s: p.addr ? ([p.addr.name, p.addr.area].filter(Boolean).join(", ") || fmt(p)) : "đang tra tên địa điểm…"};
+  if (which === "from") state.pickup = p; else state.dest = p;
+  const place = p.addr ? (p.addr.name || p.addr.area || fmt(p)) : "đang tra tên…";
+  const label = p.t === PICKED ? place : (p.addr && p.t === p.addr.name ? p.t : `${p.t} · ${place}`);
+  $(which === "from" ? "fromInput" : "destInput").value = label;
+  $(which === "from" ? "coordFrom" : "coordDest").textContent = fmt(p);
+  drawPoint(which);
+  if (fly && pmap) pmap.flyTo([p.lat, p.lon], ESRI_MAX, {duration:.6});  // dừng ở mức còn bản đồ Esri tiếng Anh
+  $("goConfirm").disabled = !state.dest;
+  $("goConfirm").textContent = state.dest ? `Đi đến ${state.dest.t === PICKED ? "điểm đã chọn" : state.dest.t}` : "Chọn điểm đến";
+  if (which === "from" && state.last && state.last.kind === "api") { /* cập nhật khoảng cách */
+    const b = state.last.body, flags = b.flags || [];
+    $("suggest").querySelectorAll(".item").length && ($("suggest").innerHTML = suggestionRow("home", b.home, flags) + suggestionRow("office", b.office, flags));
+  }
+  if (which === "from") setActive("dest");
+  if (!p.addr) reverse(which, p);
+}
+// Tra tên địa chỉ thật cho điểm vừa chọn (qua serve.py -> OpenStreetMap Nominatim)
+const addrCache = {}, inflight = {};
+async function lookupAddr(lat, lon){
+  const k = lat.toFixed(5) + "," + lon.toFixed(5);
+  if (k in addrCache) return addrCache[k];
+  if (inflight[k]) return inflight[k];
+  inflight[k] = (async () => {
+    for (let i = 0; i < 3; i++) {           // Nominatim giới hạn ~1 lần/giây nên thử lại vài lần
+      try {
+        const r = await fetch(`/api/geocode/reverse?lat=${lat}&lon=${lon}`);
+        if (r.ok) return addrCache[k] = await r.json();
+      } catch {}
+      await new Promise(res => setTimeout(res, 1200 * (i + 1)));
+    }
+    return addrCache[k] = null;
+  })();
+  try { return await inflight[k]; } finally { delete inflight[k]; }
+}
+async function reverse(which, p){
+  const a = await lookupAddr(p.lat, p.lon);
+  const cur = which === "from" ? state.pickup : state.dest;
+  if (cur !== p) return;                    // người dùng đã chọn điểm khác
+  if (!a) {                                 // tra không được thì mới hiện tọa độ
+    p.s = fmt(p);                            // tọa độ vẫn hiện ở dòng nhỏ bên dưới
+    $(which === "from" ? "fromInput" : "destInput").value = p.t === PICKED ? "Điểm đã chọn (không tra được tên)" : p.t;
+    return;
+  }
+  p.addr = a; p.s = [a.name, a.area].filter(Boolean).join(", ") || fmt(p);
+  const picked = p.t === "Điểm đã chọn trên bản đồ";
+  if (picked && a.name) p.t = a.name;
+  $(which === "from" ? "fromInput" : "destInput").value = which === "from" && p.t === "Vị trí hiện tại" ? `Vị trí hiện tại · ${a.name || a.area}` : (picked ? p.t : `${p.t} · ${a.name || a.area}`);
+  if (pLayers[which]) pLayers[which].setTooltipContent(esc(p.s) + "<br>" + fmt(p));
+  if (which === "dest") $("goConfirm").textContent = `Đi đến ${p.t}`;
+}
+async function addrForSuggestions(b){
+  for (const kind of ["home", "office"]) {
+    const loc = b[kind]; if (!loc) continue;
+    const a = await lookupAddr(loc.lat, loc.lon);
+    const el = document.querySelector(`[data-pick="${kind}"] .addr`);
+    if (el && state.last && state.last.body === b) el.textContent = addrText(loc);
+  }
+}
+async function searchAddr(which, q){
+  $("recentH").textContent = "Kết quả tìm kiếm";
+  $("recent").innerHTML = '<div class="skel"></div>';
+  let items = [];
+  try {
+    const p = state.pickup;
+    const r = await fetch(`/api/geocode/search?q=${encodeURIComponent(q)}&lat=${p.lat}&lon=${p.lon}`);
+    items = r.ok ? (await r.json()).items : null;
+  } catch { items = null; }
+  if (items === null) { $("recent").innerHTML = '<div class="note">Không tìm được (cần chạy qua serve.py và có mạng).</div>'; return; }
+  if (!items.length) { $("recent").innerHTML = `<div class="note">Không thấy "${esc(q)}".</div>`; return; }
+  state.results = items;
+  $("recent").innerHTML = items.map((x,i)=>`<button class="item" data-res="${i}"><span class="pin grey">📍</span><span class="grow"><div class="t">${esc(x.name)}</div><div class="s">${esc(x.area)} · cách ${km(state.pickup,x).toFixed(1)} km</div></span></button>`).join("");
+}
+$("recent").addEventListener("click", e => { const b=e.target.closest("[data-res]"); if (!b) return;
+  const x = state.results[+b.dataset.res];
+  setPoint(state.active, {icon:"📍", t:x.name, lat:x.lat, lon:x.lon, addr:{name:x.name, area:x.area}}, true); });
+function setActive(which){
+  state.active = which;
+  $("lblFrom").classList.toggle("active", which === "from"); $("lblDest").classList.toggle("active", which === "dest");
+  $("hintFrom").textContent = which === "from" ? "chạm map để chọn" : "";
+  $("hintDest").textContent = which === "dest" ? "chạm map để chọn" : "";
+  $("mapTip").textContent = which === "from" ? "Chạm bản đồ để đặt điểm đón" : "Chạm bản đồ để đặt điểm đến";
+}
+for (const [id, which] of [["fromInput","from"],["destInput","dest"]]) {
+  $(id).addEventListener("focus", () => { setActive(which); $(id).select(); });
+  $(id).addEventListener("keydown", e => {
+    if (e.key !== "Enter") return;
+    const m = $(id).value.match(/(-?\d+(?:\.\d+)?)\s*[,; ]\s*(-?\d+(?:\.\d+)?)/);
+    if (m && Math.abs(+m[1]) <= 90 && Math.abs(+m[2]) <= 180) { setPoint(which, {icon:"📍", t:"Điểm đã chọn trên bản đồ", lat:+m[1], lon:+m[2]}, true); $(id).blur(); }
+    else if ($(id).value.trim().length >= 2) { searchAddr(which, $(id).value.trim()); $(id).blur(); }
+  });
+}
+$("goConfirm").onclick = () => { if (state.dest) openConfirm(state.dest); };
+$("debugBtn").onclick = () => { const d=$("debug"); d.hidden=!d.hidden; $("debugBtn").textContent = d.hidden ? "Xem lời gọi API ▾" : "Ẩn lời gọi API ▴"; };
+
+// ---------- màn xác nhận ----------
+let map, layer;
+function openConfirm(p){
+  $("s-confirm").classList.remove("hidden");
+  $("cPin").textContent = p.icon; $("cTitle").textContent = p.t; $("cSub").textContent = (p.s && p.s !== fmt(p) ? p.s + " · " : "") + fmt(p);
+  const d = km(state.pickup, p);
+  const rides = [["🛵","Xe máy",12000,4300],["🚗","Ô tô 4 chỗ",20000,11000],["🚙","Ô tô 7 chỗ",25000,13500]];
+  $("rides").innerHTML = rides.map(([ic,n,base,perKm],i)=>{
+    const price = Math.round((base + perKm*Math.max(d-2,0))/1000)*1000;
+    return `<button class="ride ${i===0?"on":""}"><span style="font-size:24px">${ic}</span><span class="grow"><div class="t">${n}</div><div class="s">${d.toFixed(1)} km · ~${Math.max(3,Math.round(d*2.6))} phút</div></span><b>${price.toLocaleString("vi-VN")}đ</b></button>`;
+  }).join("");
+  if (!window.L) { $("map").innerHTML = '<div class="note">Không tải được bản đồ (cần mạng).</div>'; return; }
+  setTimeout(() => {
+    if (!map) {
+      map = L.map("map", {zoomControl:false, attributionControl:true});
+      addBase(map);
+    }
+    map.invalidateSize();
+    if (layer) layer.remove();
+    const a=[state.pickup.lat,state.pickup.lon], b=[p.lat,p.lon];
+    layer = L.layerGroup([
+      L.circleMarker(a,{radius:8,color:"#33e1d2",fillColor:"#33e1d2",fillOpacity:1}).bindTooltip("Điểm đón"),
+      L.circleMarker(b,{radius:9,color:"#ff4fa3",fillColor:"#ff4fa3",fillOpacity:1}).bindTooltip(p.t),
+      L.polyline([a,b],{color:"#ffd36e",weight:4,dashArray:"2 10",lineCap:"round"})
+    ]).addTo(map);
+    map.fitBounds([a,b],{padding:[40,40], maxZoom:ESRI_MAX});
+  }, 260);
+}
+$("rides").addEventListener("click", e => { const b=e.target.closest(".ride"); if(!b) return; $("rides").querySelectorAll(".ride").forEach(x=>x.classList.toggle("on", x===b)); });
+$("bookBtn").onclick = () => toast("Bản demo: không đặt chuyến thật.");
+
+// ---------- cài đặt ----------
+function openSettings(){
+  $("setUser").value = state.user; $("setMode").value = state.mode; $("setLoc").value = state.loc;
+  const locked = !!(state.auth && state.auth.auth && !state.auth.admin);
+  $("setUser").disabled = locked;
+  $("setUserLbl").textContent = locked ? "Mã người dùng (theo tài khoản đang đăng nhập)" : "Mã người dùng (user GeoLife, ví dụ 002)";
+  $("settings").classList.remove("hidden");
+  if (!state.usersLoaded && state.mode !== "mock") {
+    state.usersLoaded = true;
+    fetch("/api/users").then(r => r.ok ? r.json() : null).then(j => {
+      const ids = j && j.items ? j.items.map(x => x.user_id) : Object.keys(MOCK);
+      $("userList").innerHTML = ids.map(u => `<option value="${esc(u)}">`).join("");
+    }).catch(() => { $("userList").innerHTML = Object.keys(MOCK).map(u => `<option value="${u}">`).join(""); });
+  }
+}
+$("userChip").onclick = openSettings;
+document.querySelector('.pillnav [aria-label="Tài khoản"]').onclick = openSettings;
+$("settings").addEventListener("click", e => { if (e.target.id === "settings") $("settings").classList.add("hidden"); });
+$("saveSet").onclick = () => {
+  const u = $("setUser").value.trim();
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(u)) { toast("Mã người dùng chỉ gồm chữ, số, - và _"); return; }
+  const locChanged = state.loc !== $("setLoc").value;
+  Object.assign(state, {user:u, mode:$("setMode").value, loc:$("setLoc").value});
+  store.set("loc", state.loc); if (locChanged) locate();
+  store.set("user", state.user); store.set("mode", state.mode);
+  $("userLabel").textContent = state.user;
+  $("settings").classList.add("hidden");
+  state.loadedFor = null;
+  if (!$("s-pick").classList.contains("hidden")) loadSuggestions();
+};
+$("userLabel").textContent = state.user;
+// bản đồ nền trang chủ: chỉ ghim vị trí hiện tại (gợi ý Nhà/Công ty lấy khi mở màn chọn điểm đến)
+const hr = new Date().getHours();
+document.querySelector(".hello").textContent = (hr < 11 ? "Chào buổi sáng" : hr < 18 ? "Chào buổi chiều" : "Chào buổi tối");
+let hmap, hereMk, hereCircle;
+function showHere(){
+  const p = state.pickup;
+  if (!hmap) return;
+  hereCircle.setLatLng([p.lat, p.lon]).setRadius(p.acc || 120);
+  hereMk.setLatLng([p.lat, p.lon]);
+  hmap.setView([p.lat, p.lon], ESRI_MAX);
+}
+function setPickup(p){
+  state.pickup = {...p, icon:"📍", t:"Vị trí hiện tại", s: fmt(p)};
+  $("fromInput").value = "Vị trí hiện tại";
+  $("coordFrom").textContent = fmt(p);
+  drawPoint("from"); showHere();
+  reverse("from", state.pickup);
+  if (state.last && state.last.kind === "api") drawSuggestionMarkers();
+}
+// Lấy vị trí thật bằng Geolocation API (chạy được trên http://localhost; trình duyệt sẽ hỏi quyền)
+function locate(){
+  if (state.loc !== "gps") { setPickup(PICKUP); return; }
+  if (!navigator.geolocation) { toast("Trình duyệt không hỗ trợ định vị, dùng điểm ở Bắc Kinh."); setPickup(PICKUP); return; }
+  navigator.geolocation.getCurrentPosition(
+    pos => { setPickup({lat: pos.coords.latitude, lon: pos.coords.longitude, acc: Math.min(pos.coords.accuracy, 2000)});
+             toast(`Đã lấy vị trí thật (sai số ~${Math.round(pos.coords.accuracy)} m).`); },
+    err => { toast("Không lấy được vị trí (" + (err.code === 1 ? "bị từ chối quyền" : "lỗi định vị") + "), dùng điểm ở Bắc Kinh."); setPickup(PICKUP); },
+    {enableHighAccuracy: true, timeout: 10000, maximumAge: 60000});
+}
+if (window.L) {
+  hmap = L.map("homeMap", {zoomControl:false, attributionControl:false, dragging:false, scrollWheelZoom:false, doubleClickZoom:false, keyboard:false}).setView([PICKUP.lat, PICKUP.lon], ESRI_MAX);
+  addBase(hmap);
+  hereCircle = L.circle([PICKUP.lat, PICKUP.lon], {radius:120, color:"#ff4fa3", weight:1, fillOpacity:.2}).addTo(hmap);
+  hereMk = L.marker([PICKUP.lat, PICKUP.lon], {icon: icon("", "mk dot-mk\" style=\"background:#33e1d2;color:#33e1d2")}).bindTooltip("Bạn đang ở đây").addTo(hmap);
+}
+$("locateBtn").onclick = locate;
+if (hmap && "IntersectionObserver" in window) new IntersectionObserver(es => { if (es[0].isIntersecting) { hmap.invalidateSize(); showHere(); } }, {root: hs}).observe($("homeMap"));
+locate();
+
+// ---------- đăng nhập (Cognito qua server demo; token nằm ở server, trình duyệt chỉ giữ cookie phiên) ----------
+function applyAccount(me){
+  state.auth = me && me.auth ? me : null;
+  if (state.auth) {
+    if (!me.admin) state.user = me.geolife_id || "—";    // tài khoản thường: luôn là user của mình
+    $("acctEmail").textContent = me.email;
+    $("acctRole").textContent = me.admin ? "Admin: xem được mọi user" : "User GeoLife " + (me.geolife_id || "?");
+  }
+  $("acctBox").hidden = !state.auth;
+  $("userLabel").textContent = state.user;
+  state.last = null; state.loadedFor = null;
+}
+function showLogin(msg){
+  $("settings").classList.add("hidden");
+  $("s-login").classList.remove("hidden");
+  $("loginErr").textContent = msg || state.loginErr || "";
+  setTimeout(() => $("loginBtn").focus(), 60);
+}
+async function checkMe(){
+  if (location.protocol === "file:") return;
+  try {
+    const r = await fetch("/api/me", {headers:{Accept:"application/json"}});
+    if (r.status === 401) return showLogin();
+    if (r.ok) applyAccount(await r.json());
+  } catch { /* server demo không chạy: giữ chế độ dữ liệu mẫu */ }
+}
+// Cognito chuyển về /auth/callback; lỗi (huỷ đăng nhập, state hết hạn...) quay về trang chủ kèm ?login_error=
+if (qs.get("login_error")) {
+  state.loginErr = "Đăng nhập chưa xong: " + qs.get("login_error");
+  history.replaceState(null, "", location.pathname);
+}
+$("logoutBtn").onclick = async () => {
+  await fetch("/api/logout", {method:"POST"}).catch(() => {});
+  location.href = "/auth/logout";   // xoá cả phiên ở Cognito, rồi Cognito đưa về trang chủ (màn đăng nhập)
+};
+checkMe();
+</script>
+</body>
+</html>

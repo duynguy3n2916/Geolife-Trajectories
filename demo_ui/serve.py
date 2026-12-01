@@ -7,6 +7,7 @@ Home/Office API (giữa hai hệ thống) rồi trả kết quả về. Nhờ v�
 
 Chạy (PowerShell, từ thư mục Home_Office):
     python demo_ui\\serve.py
+    python demo_ui\\serve.py --gta     # "/" dùng giao diện hoàng hôn (index_gta.html)
     # mở http://localhost:8080
 
 Biến môi trường (tuỳ chọn):
@@ -26,7 +27,8 @@ Biến môi trường (tuỳ chọn):
     APP_URL             địa chỉ app mà Cognito chuyển về, mặc định http://localhost:<PORT> (phải có trong callback_urls)
 
 Đường dẫn:
-    GET /                                   -> index.html
+    GET /                                   -> index.html (chạy với --gta thì là index_gta.html)
+    GET /classic, /gta                      -> mở thẳng bản cũ / bản hoàng hôn (đăng nhập xong luôn về "/")
     GET /api/users/{id}/home-office         -> gọi API theo spec 0.3.0: /v1/users/{id}/home-office;
                                                nếu API còn là bản cũ (chưa có route đó) thì gọi
                                                /v1/geolife/users/{id}/locations (cùng dạng dữ liệu)
@@ -49,6 +51,7 @@ import hashlib
 import json
 import os
 import secrets
+import sys
 import re
 import threading
 import time
@@ -65,6 +68,10 @@ API_URL = (os.environ.get("API_URL") or
            "http://localhost:8000").strip().rstrip("/")
 API_KEY = os.environ.get("API_KEY", "").strip()
 PORT = int(os.environ.get("PORT", "8080"))
+# Giao diện ở "/": mặc định index.html; chạy với --gta (hoặc DEMO_UI=gta) thì "/" là bản hoàng hôn index_gta.html.
+# Hai bản luôn mở được trực tiếp ở /classic và /gta.
+UI_FILE = "index_gta.html" if ("--gta" in sys.argv or os.environ.get("DEMO_UI", "").lower() == "gta") else "index.html"
+PAGES = {"/": UI_FILE, "/index.html": UI_FILE, "/classic": "index.html", "/gta": "index_gta.html"}
 _CID_FILE = HERE.parent / "api" / "cognito_client_id.txt"
 COGNITO_CLIENT_ID = (os.environ.get("COGNITO_CLIENT_ID") or
                      (_CID_FILE.read_text(encoding="ascii").strip() if _CID_FILE.exists() else "")).strip()
@@ -300,8 +307,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         url = urllib.parse.urlsplit(self.path)
         qs = urllib.parse.parse_qs(url.query)
-        if url.path in ("/", "/index.html"):
-            return self._send(200, (HERE / "index.html").read_bytes(), "text/html; charset=utf-8")
+        if url.path in PAGES:
+            return self._send(200, (HERE / PAGES[url.path]).read_bytes(), "text/html; charset=utf-8")
         if url.path in ("/auth/login", "/auth/callback", "/auth/logout"):
             if not AUTH_ON:
                 return self._redirect("/")
@@ -385,5 +392,5 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     auth = f"OAuth 2.0 qua {COGNITO_DOMAIN}, về {REDIRECT_URI}" if AUTH_ON else "không"
-    print(f"Mock app đặt xe: http://localhost:{PORT}  (API: {API_URL}, key: {'có' if API_KEY else 'không'}, đăng nhập: {auth})")
+    print(f"Mock app đặt xe: http://localhost:{PORT}  (giao diện: {UI_FILE}, API: {API_URL}, key: {'có' if API_KEY else 'không'}, đăng nhập: {auth})")
     ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()

@@ -116,6 +116,7 @@ resource "aws_cloudwatch_metric_alarm" "registry_sync_errors" {
   comparison_operator = "GreaterThanOrEqualToThreshold"
   treat_missing_data  = "notBreaching"
   alarm_actions       = [aws_sns_topic.alerts.arn]
+  ok_actions          = [aws_sns_topic.alerts.arn]
 }
 
 output "registry_sync_function" {

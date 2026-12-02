@@ -1,10 +1,10 @@
 # Theo dõi và kiểm soát chi phí.
 #   - 3 alarm CloudWatch: Lambda tra cứu lỗi, Lambda batch lỗi, API trả nhiều lỗi 5xx.
-#   - 1 hàng thông báo SNS: alarm kêu thì gửi email (nếu có địa chỉ).
+#   - 1 hàng thông báo SNS: alarm kêu / hết kêu -> Lambda gửi mail HTML (alerts.tf), mail OK reply vào mail ALARM.
 #   - 1 ngân sách AWS Budgets 5 USD/tháng: gửi email khi chi phí thật vượt 80% hoặc dự báo vượt 100%.
 # Email lấy từ biến alert_email (không ghi cứng trong code). Để trống thì vẫn tạo alarm, chỉ không gửi email
 # và không tạo ngân sách. Ghi vào file terraform.tfvars (đã .gitignore) một dòng: alert_email = "email-cua-ban"
-# Sau lần apply đầu có email, AWS gửi thư "AWS Notification - Subscription Confirmation": bấm Confirm thì mới nhận được báo động.
+# Sau lần apply đầu có email, AWS (SES) gửi thư "Email Address Verification Request": bấm link thì mới nhận được báo động.
 
 variable "alert_email" {
   description = "Email nhận báo động và cảnh báo chi phí. Để trống: không gửi email, không tạo ngân sách."
@@ -27,12 +27,7 @@ resource "aws_sns_topic" "alerts" {
   name = "home-office-alerts"
 }
 
-resource "aws_sns_topic_subscription" "alerts_email" {
-  count     = local.has_email ? 1 : 0
-  topic_arn = aws_sns_topic.alerts.arn
-  protocol  = "email"
-  endpoint  = var.alert_email
-}
+# Trước đây SNS gửi thẳng email (chữ thô, khó đọc). Nay SNS gọi Lambda home-office-alert-mailer (alerts.tf).
 
 # ---- Alarm ----
 # Lambda tra cứu báo lỗi (mã chạy hỏng, hết thời gian) ít nhất 1 lần trong 5 phút.
@@ -67,6 +62,7 @@ resource "aws_cloudwatch_metric_alarm" "batch_errors" {
   comparison_operator = "GreaterThanOrEqualToThreshold"
   treat_missing_data  = "notBreaching"
   alarm_actions       = [aws_sns_topic.alerts.arn]
+  ok_actions          = [aws_sns_topic.alerts.arn]
 }
 
 # API trả từ 5 lỗi 5xx trở lên trong 5 phút (Lambda hỏng, S3 không đọc được, quá tải).
@@ -83,6 +79,7 @@ resource "aws_cloudwatch_metric_alarm" "api_5xx" {
   comparison_operator = "GreaterThanOrEqualToThreshold"
   treat_missing_data  = "notBreaching"
   alarm_actions       = [aws_sns_topic.alerts.arn]
+  ok_actions          = [aws_sns_topic.alerts.arn]
 }
 
 # ---- Ngân sách ----

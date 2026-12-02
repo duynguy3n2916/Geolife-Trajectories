@@ -40,4 +40,6 @@ resource "aws_cloudwatch_metric_alarm" "drift" {
   threshold           = each.value.threshold
   comparison_operator = "GreaterThanThreshold"
   treat_missing_data  = "ignore" # Metric chỉ được gửi khi có kết quả kiểm tra drift.
+  alarm_actions       = [aws_sns_topic.alerts.arn]
+  ok_actions          = [aws_sns_topic.alerts.arn]
 }

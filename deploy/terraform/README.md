@@ -60,14 +60,24 @@ Terraform in lại plan và hỏi; gõ `yes` mới thực hiện.
 
 ## Báo động và ngân sách (`monitoring.tf`)
 
-3 alarm (Lambda tra cứu lỗi, Lambda batch lỗi, API nhiều lỗi 5xx) gửi email qua SNS, và ngân sách 5 USD/tháng.
+Các alarm (`monitoring.tf`, `dashboard.tf`, `drift.tf`, `registry_sync.tf`) đổi trạng thái thì báo vào SNS `home-office-alerts`;
+SNS gọi Lambda `home-office-alert-mailer` (`alerts.tf`) gửi mail HTML qua SES: mail ALARM khi kêu, mail OK trả lời vào đúng mail đó khi hết kêu.
+Ngân sách 5 USD/tháng gửi mail riêng (AWS Budgets).
 Email đặt trong file `terraform.tfvars` (không đưa lên git), Terraform tự đọc mỗi lần chạy:
 
 ```powershell
 Set-Content -Encoding ascii terraform.tfvars 'alert_email = "email-cua-ban@gmail.com"'
 ```
 
-Sau lần apply đầu, mở hộp thư, bấm **Confirm subscription** trong thư của AWS thì mới nhận được báo động.
+Sau lần apply đầu, mở hộp thư, bấm link trong thư **Email Address Verification Request** của AWS (SES đang ở sandbox) thì mới nhận được báo động.
+Mail gửi từ chính địa chỉ đó tới chính nó, lần đầu có thể vào Spam. Thử gửi mail:
+
+```powershell
+aws cloudwatch set-alarm-state --alarm-name home-office-batch-dlq --state-value ALARM --state-reason "Thu mail" --profile home-office --region ap-southeast-1
+aws cloudwatch set-alarm-state --alarm-name home-office-batch-dlq --state-value OK --state-reason "Thu mail OK" --profile home-office --region ap-southeast-1
+```
+
+Không thấy mail: `aws logs tail /aws/lambda/home-office-alert-mailer --since 15m --profile home-office --region ap-southeast-1`.
 Xem trạng thái alarm: console CloudWatch → Alarms, hoặc `aws cloudwatch describe-alarms --alarm-name-prefix home-office --profile home-office --region ap-southeast-1`.
 
 ## Canary model theo người dùng (`canary.tf`, `canary.auto.tfvars`)

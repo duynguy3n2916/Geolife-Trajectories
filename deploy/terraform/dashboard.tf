@@ -71,6 +71,7 @@ resource "aws_cloudwatch_metric_alarm" "batch_slow" {
   comparison_operator = "GreaterThanThreshold"
   treat_missing_data  = "notBreaching"
   alarm_actions       = [aws_sns_topic.alerts.arn]
+  ok_actions          = [aws_sns_topic.alerts.arn]
 }
 
 # Có việc async lỗi hẳn (đã thử lại vẫn lỗi) nằm trong DLQ: cần người xem.

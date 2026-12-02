@@ -2,7 +2,7 @@
 
 Mã A1, A2, ... giữ nguyên để code và notebook tham chiếu; mã A8 đã bỏ, không dùng lại.
 
-**Trạng thái:** tất cả ngưỡng đã chốt (A3, A5, A6, A7 ở tuning 05–08; A10, A12, A14 ở tuning 09–12, ngày 07/11; A11, A15 là quy ước, A11 kiểm lại ở tuning/13; A16 ở tuning/14, ngày 09/11).
+**Trạng thái:** tất cả ngưỡng đã chốt (A3, A5, A6, A7 ở tuning 05–08; A10, A12, A14 ở tuning 09–12, ngày 07/11; A11, A15 là quy ước, A11 đã kiểm lại ở tuning/13; A16 ở tuning/14, ngày 09/11).
 Ngưỡng chọn trước 07/11 (trên bản chia cũ có rò rỉ, D17, hoặc trên toàn bộ 182 user) đã bị xoá khỏi tài liệu.
 Các hằng số trong code (`MAX_GAP_S`, `DIST_M`, `TIME_S`, `DUP_MAX_DIST_M`, `MIN_VOTE_MIN`, `N_MIN_NIGHTS`...) và `params/*.json` là các giá trị đã chốt ở bảng dưới. Giả định của phần triển khai (CP2): A17, A18; của phần giám sát (CP3): A19, A20.
 "Mục N" (đánh số riêng trong từng notebook, ghi kèm tên notebook) là mục trong `notebooks/survey/` (khảo sát toàn bộ dữ liệu, chỉ mô tả), `notebooks/tuning/` (chọn ngưỡng, chỉ nhóm validation) hoặc `notebooks/test/` (bảng ở README). Quyết định: `notes/decisions.md`.
@@ -34,14 +34,14 @@ Các hằng số trong code (`MAX_GAP_S`, `DIST_M`, `TIME_S`, `DUP_MAX_DIST_M`, 
 ## Chi tiết
 
 ### A1. Timestamp là UTC
-Theo User Guide GeoLife 1.3. Kiểm chứng ở `survey/03` mục 2 (số điểm theo giờ) và `survey/02` mục 2 (tốc độ nhãn `walk`); chạy lại để lấy số. Mọi phép tính khoảng thời gian dùng UTC; giờ địa phương chỉ dùng cho phân tích theo giờ trong ngày.
+Theo User Guide GeoLife 1.3. Kiểm chứng ở `survey/03` mục 2 (số điểm theo giờ) và `survey/02` mục 2 (tốc độ nhãn `walk`). Mọi phép tính khoảng thời gian dùng UTC; giờ địa phương chỉ dùng cho phân tích theo giờ trong ngày.
 
 ### A2. Điểm lỗi dữ liệu (xóa)
 Xóa điểm có lat ngoài [-90, 90], lon ngoài [-180, 180], timestamp không đọc được, hoặc ngoài thời gian thu thập theo User Guide (04/2007 đến 08/2012). Làm đầu tiên vì một timestamp sai làm sai mọi tốc độ quanh nó. Số điểm lỗi: `survey/01`, mục 1, 3.
 
 ### A3. Timestamp trùng
 Nhóm dòng cùng timestamp trong cùng file. **Chốt 2026-11-07:** giữ dòng đầu của nhóm; nếu có dòng cách dòng đầu hơn 83 m (`DUP_MAX_DIST_M` = 300 km/h × 1 giây) thì bỏ cả nhóm. Phải xử lý trước khi tính tốc độ (dt = 0).
-Căn cứ (`tuning/05`, validation 115 user, 13.107.562 dòng thô): 60.998 nhóm trùng, 114.592 dòng thừa (0,87%); 99,1% dòng khác tọa độ lệch ≤ 10 m so với dòng đầu; lấy tâm nhóm thay dòng đầu chỉ dời 0–0,54 m ở 3 user nhiều trùng nhất nên không đổi gì; nhóm lệch > 83 m chỉ 129 nhóm, 362 dòng, 11 user (0,0028% dữ liệu); ở nhóm đó dòng đầu khớp quỹ đạo chỉ 41,1% số nhóm (không biết dòng nào sai nên bỏ cả nhóm, D4). So với chỉ giữ dòng đầu, bỏ nhóm lệch xa bỏ thêm 129 dòng. Mốc 83 m phụ thuộc A5. Không dùng stay point để chọn quy tắc này (D, T chưa chọn ở bước này, phát hiện 2026-11-07); nếu muốn kiểm độ nhạy của stay point theo cách giữ dòng thì làm bây giờ khi D, T đã chốt (`tuning/09`), chỉ như kiểm tra, không để chọn.
+Căn cứ (`tuning/05`, validation 115 user, 13.107.562 dòng thô): 60.998 nhóm trùng, 114.592 dòng thừa (0,87%); 99,1% dòng khác tọa độ lệch ≤ 10 m so với dòng đầu; lấy tâm nhóm thay dòng đầu chỉ dời 0–0,54 m ở 3 user nhiều trùng nhất nên không đổi gì; nhóm lệch > 83 m chỉ 129 nhóm, 362 dòng, 11 user (0,0028% dữ liệu); ở nhóm đó dòng đầu khớp quỹ đạo chỉ 41,1% số nhóm (không biết dòng nào sai nên bỏ cả nhóm, D4). So với chỉ giữ dòng đầu, bỏ nhóm lệch xa bỏ thêm 129 dòng. Mốc 83 m phụ thuộc A5. Không dùng stay point để chọn quy tắc này vì lúc đó D, T chưa chọn.
 Chưa xử lý: file giống hệt giữa các user (mô tả ở `survey/01` mục 3.4, dùng để chia nhóm, D17).
 
 ### A4. Khoảng lấy mẫu
@@ -62,11 +62,11 @@ Tra tên múi giờ IANA từ tọa độ bằng `timezonefinder` theo ô lướ
 
 ### A10. Khung giờ home / office
 **Chốt 2026-11-07: đêm 20–7h, làm việc 9–18h.** Căn cứ `tuning/12` (validation 108 user có stay): các khung đêm lân cận đổi home ở 0–4 user (20–7h: 0 user đổi so với khung gốc, 19–7h: 4, 21–7h: 4); khung làm việc 9–18h cho 0 user đổi home và 0 user đổi office, trong khi 8–19h đổi office 6 user, 10–19h đổi 9 user. Hạn chế: cặp home/office dùng để đọc khung giờ có phần tự khẳng định (A13).
- Cách làm đã định (D18): đêm cho home, ngày làm việc T2–T6 cho office, bỏ phiếu theo số phút chồng lên khung, giờ địa phương. Mốc giờ cụ thể chọn ở `tuning/12` (mục 1–3). Căn cứ ngoài dữ liệu có thể dùng khi chọn: Quy định của Quốc vụ viện về giờ làm của người lao động (1995), Điều 3 (8 giờ/ngày, 40 giờ/tuần) và Điều 7 (nghỉ thứ Bảy, Chủ nhật) (https://lehmanlaw.com/resource-centre/laws-and-regulations/labor/state-council-regulations-on-working-hours-of-employees-1995.html); khảo sát sử dụng thời gian Bắc Kinh của Cục Thống kê (đi lại khoảng 1 giờ 29 phút/ngày) (https://yicaiglobal.com/news/beijingers-work-longer-office-hours-than-a-decade-ago-nbs-survey-finds). Hạn chế phải ghi khi chọn: cặp nhà/văn phòng dùng để đọc khung giờ có phần tự khẳng định.
+Cách làm (D18): đêm cho home, ngày làm việc T2–T6 cho office, bỏ phiếu theo số phút chồng lên khung, giờ địa phương. Căn cứ ngoài dữ liệu: Quy định của Quốc vụ viện về giờ làm của người lao động (1995), Điều 3 (8 giờ/ngày, 40 giờ/tuần) và Điều 7 (nghỉ thứ Bảy, Chủ nhật) (https://lehmanlaw.com/resource-centre/laws-and-regulations/labor/state-council-regulations-on-working-hours-of-employees-1995.html); khảo sát sử dụng thời gian Bắc Kinh của Cục Thống kê (đi lại khoảng 1 giờ 29 phút/ngày) (https://yicaiglobal.com/news/beijingers-work-longer-office-hours-than-a-decade-ago-nbs-survey-finds).
 
 ### A11. Dữ liệu tối thiểu
 **Chốt 2026-11-07: 7 phiếu (đêm hoặc ngày làm việc), và 60 phút/ngày trong khung mới có phiếu; là quy ước.** Ở `tuning/12`, 30 / 59 / 73 / 83 trên 108 user có dưới 3 / 7 / 14 / 30 đêm, nên 7 phiếu gắn cờ khoảng 55% user. `tuning/13` (mục 3, validation 115 user): không có điểm gãy; hai nửa phiếu chọn cùng nơi home 58,4% ở k = 7 và 71% ở k = 14 (không đạt 81%), office 65% ở k = 7; nên 7 vẫn là quy ước. Cách dùng: đủ 7 đêm thì home có confidence, đủ 7 ngày làm việc thì office có confidence; thiếu thì vẫn trả nơi thắng nhưng không có confidence và gắn cờ `few_nights` / `few_workdays`. Trên validation: 59 user có confidence home, 33 có confidence office. Confidence nửa đầu từ 90% giữ nguyên nơi ở nửa sau 66,7% (home, 40 user), dưới 70% là 20%; tương quan hạng 0,40; không phải xác suất đúng (A13).
- Cách làm đã định (D18): ít phiếu hơn mức tối thiểu thì vẫn trả home / office nhưng confidence để trống và bật cờ `few_nights` / `few_workdays`, vì với rất ít phiếu bốc lại luôn ra 100%. Mức tối thiểu chọn ở `tuning/13` (mục 3); nếu không có điểm gãy thì ghi rõ là quy ước.
+Vì sao để trống confidence khi thiếu phiếu: với rất ít phiếu, bốc lại luôn ra 100%.
 
 ### A12. Gap-stay
 Nếu máy ngừng ghi rồi ghi lại ở cùng một chỗ (hai đầu khoảng trống trong bán kính stay so với điểm neo), coi như người dùng ở yên suốt khoảng trống. Stay chạy liền qua các file của cùng user, chỉ ngắt ở khoảng trống dài hơn max gap (`MAX_GAP_S` = 24 giờ, chốt 2026-11-07, D16). Stay có khoảng trống có `source = "gap"` và `gap_min`. Phần giờ stay đến từ khoảng trống và mức hai đầu gần nhau: đo ở `tuning/08` (mục 1) và `tuning/11` (mục 1, 2).
@@ -76,7 +76,7 @@ Hạn chế: không phân biệt "ở yên, máy tắt" với "đi đâu đó r�
 GeoLife không có nhãn home/office. Mọi kết quả chỉ có độ nhạy và độ ổn định, chưa có độ đúng. Không làm đánh giá thủ công (chốt 2026-11-06); kết quả chỉ báo độ ổn định, kiểm trên nhóm test (D19). `confidence` là độ chắc của quy tắc, không phải xác suất đã hiệu chuẩn.
 
 ### A14. Tham số stay point: D, T
-**Chốt 2026-11-07: D = 200 m, T = 30 phút.** Căn cứ `tuning/09` (42 user có nhãn): nhận nhầm di chuyển là stay 10,4% thời gian ở D = 200 m, T = 30 phút (D = 100: 6,3%; D = 300: 13,9%); T = 10 phút lên 23,5%, T = 20 phút 15,0%. Trùng giá trị bài gốc, nằm giữa các mức đã thử. Giới hạn: chỉ đo nhận nhầm, không đo bỏ sót. Giá trị khởi điểm của bài gốc: Li et al. (2008), *Mining user similarity based on location history*, ACM SIGSPATIAL GIS, Figure 2 và mục 5.1.2 (distThreh 200 m, timeThreh 30 phút); bài nêu giá trị nhưng không giải thích vì sao chọn. Kiểm bằng nhãn phương tiện ở `tuning/09`: chạy stay point trong các đoạn có nhãn đang di chuyển và đo thời gian bị nhận nhầm là stay. Giới hạn: chỉ đo nhận nhầm, không đo bỏ sót; chỉ một phần user có nhãn. Thuật toán điểm neo ở `src/stays/detect.py` (neo `h1_mean`, chốt 2026-11-07, D13).
+**Chốt 2026-11-07: D = 200 m, T = 30 phút.** Căn cứ `tuning/09` (42 user có nhãn): nhận nhầm di chuyển là stay 10,4% thời gian ở D = 200 m, T = 30 phút (D = 100: 6,3%; D = 300: 13,9%); T = 10 phút lên 23,5%, T = 20 phút 15,0%. Trùng giá trị bài gốc, nằm giữa các mức đã thử. Giá trị khởi điểm của bài gốc: Li et al. (2008), *Mining user similarity based on location history*, ACM SIGSPATIAL GIS, Figure 2 và mục 5.1.2 (distThreh 200 m, timeThreh 30 phút); bài nêu giá trị nhưng không giải thích vì sao chọn. Cách kiểm: chạy stay point trong các đoạn có nhãn đang di chuyển và đo thời gian bị nhận nhầm là stay. Giới hạn: chỉ đo nhận nhầm, không đo bỏ sót; chỉ một phần user có nhãn. Thuật toán điểm neo ở `src/stays/detect.py` (neo `h1_mean`, chốt 2026-11-07, D13).
 
 ### A15. Bán kính địa điểm (v1)
 **Chốt 2026-11-07: 200 m, bằng D, là quy ước, chưa có số đo riêng.**

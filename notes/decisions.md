@@ -21,7 +21,7 @@ Thứ tự: (1) khảo sát mô tả trên toàn bộ 182 user (`notebooks/surve
 Xóa chỉ với lỗi dữ liệu, bản trùng, và chuỗi đi ra rồi quay về (hai điểm A, B hai bên khớp nhau nên biết X sai). Cú nhảy một chiều không biết bên nào sai nên không xóa.
 
 ### D5. Lọc outlier theo chuỗi `A → X1..Xk → B`
-**Chốt 2026-11-07:** xoá theo số điểm của chuỗi (N), k ≤ 5, không theo thời gian: đếm điểm không phụ thuộc tần suất ghi. Căn cứ và hạn chế: A6. Có chọn N = 3 hay 5 sau khi chạy lại tuning/07 trên bản chia mới thì ghi lại ở đây.
+**Chốt 2026-11-07:** xoá theo số điểm của chuỗi (N), k ≤ 5, không theo thời gian: đếm điểm không phụ thuộc tần suất ghi. Chọn N = 5 (`tuning/07`); căn cứ và hạn chế: A6.
 
 ### D12. Giờ địa phương bằng thư viện múi giờ
 `add_local_time` (`src/preprocess/local_time.py`) tra IANA bằng `timezonefinder` theo ô 0,5° (tại tâm ô, có cache) rồi đổi giờ bằng `zoneinfo`; thêm `tz_name`, `tz_offset_h`. Theo cuộc họp 3/11. Không kiểm thêm; ô 0,5° là xấp xỉ (A9).
@@ -66,7 +66,7 @@ Giá trị khởi điểm của bài gốc; kiểm bằng tỷ lệ bị nhận 
 - *Hạn chế còn lại:* cụm 15 user chỉ nằm ở validation nên validation chứa nhiều dữ liệu của các user chép lẫn nhau (cụm 15 user), nên thống kê gộp ở validation lệch về nhóm đó. Mọi số và ngưỡng cũ thuộc bản chia cũ nên không dùng nữa.
 
 ### D14. Gap-stay ở bước home/office: không có quy tắc riêng theo mục đích
-Giữ gap-stay như bước stay (A12), không áp quy tắc "gap qua đêm cho home, gap ban ngày cho office", không học giờ nghỉ của từng user; mọi gap-stay tham gia bỏ phiếu như stay thường, cờ ở D18 cho user thiếu bằng chứng. Đây là lựa chọn thiết kế (cho đơn giản); lý do dựa trên số đo cũ đã bỏ, nên **cần đo lại** ở `tuning/13` (mục 1, 2) trước khi coi là chốt.
+**Chốt sau `tuning/13`.** Giữ gap-stay như bước stay (A12), không áp quy tắc "gap qua đêm cho home, gap ban ngày cho office", không học giờ nghỉ của từng user; mọi gap-stay tham gia bỏ phiếu như stay thường, cờ ở D18 cho user thiếu bằng chứng. Căn cứ (`tuning/13`, validation): trung vị 98,2% giờ đêm của nơi home và 97,1% giờ hành chính của nơi office đến từ gap, nên kết quả gần như hoàn toàn dựa vào gap-stay; nhưng chỉ 12 user có đáp án từ GPS cho home (4 cho office), gap qua đêm nằm ở home chỉ 47–50%, không độ dài nào đạt mốc 90%. Không đủ bằng chứng để đặt quy tắc riêng, nên giữ cách hiện tại và báo mức dựa vào gap bằng `gps_share` cùng các cờ.
 
 ### D18. Bỏ phiếu home / office theo ngày, khung theo dữ liệu, có confidence
 Mã: `src/places/home_office_conf.py`, chạy `python -m src.places.home_office_conf` (mặc định nhóm validation, ghi `outputs/home_office_v1_val.csv`; `--test` chỉ nhóm test theo D19, `--all` cả hai).
@@ -95,7 +95,7 @@ Quy trình, từng file và lệnh: `deploy/README.md`, `deploy/terraform/README
 **Chốt 2026-11-13, thay phương án ECS Fargate trong slide phương án ngày 10/11 (nay gộp vào `reports/cp2_bao_cao.html`).**
 - **Cách làm:** Lambda batch (image, 2048 MB, tối đa 15 phút) tính home / office cho từng (user, version) và ghi `results/<version>/<user>.json` trên S3; API Gateway HTTP API gọi Lambda tra cứu (zip, 256 MB) chỉ đọc file đó. API không chạy model trong request.
 - **Vì sao:** chạy model nặng (user lớn nhất 2,16 triệu điểm, hơn 1 phút) nên không hợp làm trong request; home / office ít đổi (A17); lưu lượng thấp (A18) nên trả tiền theo lần gọi rẻ hơn máy chạy 24/7 (ECS Fargate + ALB ước 58–81 USD/tháng). Không cần load balancer: Lambda tự chạy nhiều bản song song.
-- **Đổi kèm:** bỏ upload GPS qua API (`POST /v1/infer`), API chỉ còn `GET /health` và `GET /v1/users/{user_id}/home-office` (`api/openapi.yaml` 1.0.0-cp2). Bản FastAPI cũ chuyển vào `archive/`.
+- **Đổi kèm:** bỏ upload GPS qua API (`POST /v1/infer`), API chỉ còn `GET /health` và `GET /v1/users/{user_id}/home-office` (`api/openapi.yaml` 1.0.0-cp2). Bản FastAPI cũ đã xoá (17/11).
 - **Hạn chế:** cold start khoảng 0,6 giây ở lần gọi đầu (D26); kết quả chỉ mới nhất tới lần chạy batch gần nhất.
 
 ### D22. Batch phục vụ chạy cho mọi user, không chia validation / test
@@ -103,7 +103,7 @@ Quy trình, từng file và lệnh: `deploy/README.md`, `deploy/terraform/README
 Kết quả 16/11: 364 lần gọi, 0 lỗi, mỗi version 166 user có kết quả; 16 user không có stay hoặc không đủ đêm / ngày làm việc nên không ghi file, API trả 404 `user_not_found`.
 
 ### D23. Hạ tầng bằng Terraform; dữ liệu và image để ngoài
-**Chốt 2026-11-13.** `deploy/terraform/` quản lý 2 Lambda, role (quyền S3 tối thiểu), hàng đợi lỗi, API Gateway, alias canary, alarm, ngân sách. Bucket S3 và kho ECR chỉ đọc (data source) nên `terraform destroy` không xoá được dữ liệu; provider khoá vào đúng tài khoản 451071929893. Chuyển từ script PowerShell bằng `import` (17 tài nguyên, 0 xoá), sau đó xoá script cũ. Image build trong CloudShell và dữ liệu upload bằng script, ngoài Terraform.
+**Chốt 2026-11-13.** `deploy/terraform/` quản lý 2 Lambda, role (quyền S3 tối thiểu), hàng đợi lỗi, API Gateway, Cognito, registry-sync, dashboard, alarm, ngân sách. Bucket S3 và kho ECR chỉ đọc (data source) nên `terraform destroy` không xoá được dữ liệu; provider khoá vào đúng tài khoản 451071929893. Chuyển từ script PowerShell bằng `import` (17 tài nguyên, 0 xoá), sau đó xoá script cũ. Image build trong CloudShell và dữ liệu upload bằng script, ngoài Terraform.
 
 ### D24. Model registry: SageMaker Model Registry, API đọc bản sao ở S3
 **Chốt 2026-11-16.** Group `home-office`, mỗi version một Model Package (con trỏ tới `params.json`, thư mục kết quả, commit, tham số, image). Đúng một version `Approved` = version mặc định của API.
@@ -142,7 +142,7 @@ Vì sao: (1) bỏ Google vì cần tạo OAuth client Google và Hosted UI, khô
 - **Hạn chế:** 6 user × 3 lần, đủ thấy xu hướng, chưa đủ cho p95; "async có kết quả" dò S3 nên sai số khoảng ±2 s; thời gian không tỉ lệ thuận với số điểm (167 ít điểm hơn 017 nhưng chậm gấp 3), nguyên nhân chưa kiểm.
 
 ### D30. Log theo từng model bằng EMF; dashboard `home-office`
-**Chốt 2026-11-21, gọn lại 2026-11-25.** Mỗi request tra cứu ghi một dòng log JSON dạng EMF (`lookup_request`: model, canary, user, status, latency), CloudWatch tự tách thành metric `HomeOffice/Lookup` `Requests` theo `ModelVersion` và `Canary` / `Status`. `/health` không ghi. `user_id` chỉ nằm trong log, không làm dimension (mỗi tổ hợp dimension là một metric tính tiền). Dashboard 13 ô (`deploy/terraform/dashboard.tf`): API, Lambda tra cứu, theo model / canary (dùng `SEARCH` nên model mới tự hiện), batch, trạng thái alarm, thêm 3 ô drift (D32). Bảng chi tiết theo model đọc bằng Logs Insights.
+**Chốt 2026-11-21, gọn lại 2026-11-25.** Mỗi request tra cứu ghi một dòng log JSON dạng EMF (`lookup_request`: model, canary, user, status, latency), CloudWatch tự tách thành metric `HomeOffice/Lookup` `Requests` theo `ModelVersion` và `Canary` / `Status`. `/health` không ghi. `user_id` chỉ nằm trong log, không làm dimension (mỗi tổ hợp dimension là một metric tính tiền). Dashboard 16 ô (`deploy/terraform/dashboard.tf`): API, Lambda tra cứu, theo model / canary (dùng `SEARCH` nên model mới tự hiện), batch, 3 ô drift (D32), trạng thái 10 alarm. Bảng chi tiết theo model đọc bằng Logs Insights.
 Vì sao EMF: không phải gọi `PutMetricData` trong request (không tăng độ trễ, không cần thêm quyền); log vẫn còn để tra từng request.
 
 ### D31. Alarm thêm ở CP3

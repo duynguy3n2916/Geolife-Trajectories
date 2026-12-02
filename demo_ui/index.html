@@ -106,8 +106,6 @@ input,select{font:inherit;color:inherit}
 .item .t{font-weight:600}
 .item .s{font-size:13px;color:var(--muted)}
 .item .grow{flex:1;min-width:0}
-.badge{font-size:12px;font-weight:600;border-radius:8px;padding:3px 8px;white-space:nowrap;background:var(--brand-soft);color:var(--brand-dark)}
-.badge.low{background:var(--warn-soft);color:var(--warn)}
 .flags{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
 .flag{font-size:11px;border:1px solid var(--line);border-radius:6px;padding:1px 6px;color:var(--muted)}
 .skel{height:64px;margin:6px 16px;border-radius:12px;background:linear-gradient(90deg,var(--surface-2),var(--line),var(--surface-2));
@@ -559,11 +557,6 @@ function km(a, b){
   const h=Math.sin(dLa/2)**2+Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(dLo/2)**2;
   return 2*R*Math.asin(Math.sqrt(h));
 }
-function confBadge(loc){
-  if (loc.confidence == null) return `<span class="badge low">${loc.n_votes} phiếu, chưa đủ để chấm</span>`;
-  const c = Math.round(loc.confidence);
-  return `<span class="badge ${c < 70 ? "low" : ""}">Độ chắc ${c}%</span>`;
-}
 function suggestionRow(kind, loc, flags){
   const icon = kind === "home" ? "🏠" : "🏢", title = kind === "home" ? "Nhà" : "Công ty";
   const myFlags = flags.filter(f => kind === "home" ? /night|home|stays|timezone/.test(f) : /workday|office|stays|timezone/.test(f));
@@ -574,7 +567,7 @@ function suggestionRow(kind, loc, flags){
   }
   const d = km(state.pickup, loc);
   return `<button class="item" data-pick="${kind}"><span class="pin">${icon}</span><span class="grow"><div class="t">${title}</div>
-    <div class="s addr">${esc(addrText(loc))}</div><div class="s">${fmt(loc)} · cách ${d.toFixed(1)} km · ${loc.n_votes} ${kind==="home"?"đêm":"ngày làm việc"}</div>${fl}</span>${confBadge(loc)}</button>`;
+    <div class="s addr">${esc(addrText(loc))}</div><div class="s">${fmt(loc)} · cách ${d.toFixed(1)} km · ${loc.n_votes} ${kind==="home"?"đêm":"ngày làm việc"}</div>${fl}</span></button>`;
 }
 async function loadSuggestions(){
   state.loadedFor = key();
@@ -672,9 +665,8 @@ function drawSuggestionMarkers(){
     const loc = b && b[kind]; if (!loc) continue;
     pts.push([loc.lat, loc.lon]);
     const name = kind === "home" ? "Nhà" : "Công ty";
-    const conf = loc.confidence == null ? `${loc.n_votes} phiếu` : `độ chắc ${Math.round(loc.confidence)}%`;
     L.marker([loc.lat, loc.lon], {icon: icon(kind === "home" ? "🏠" : "🏢")})
-      .bindTooltip(`${name} · ${conf}`, {direction:"top", offset:[0,-18]})
+      .bindTooltip(name, {direction:"top", offset:[0,-18]})
       .on("click", () => choosePlace(kind)).addTo(sugLayer);
   }
   sugLayer.addTo(pmap);

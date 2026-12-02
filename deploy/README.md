@@ -81,7 +81,7 @@ Chia tập (`data\split\users.csv`, D19) chỉ dùng cho đánh giá trong noteb
 | `..\batch\Dockerfile`, `Dockerfile.dockerignore`, `requirements.txt` | Công thức image của Lambda batch: Python 3.12 của Lambda, thư viện, `src\`, `batch_handler.py`. |
 | `terraform\` | Bước 4: toàn bộ hạ tầng. Bucket và ECR chỉ đọc, nên `terraform destroy` không đụng tới dữ liệu. |
 | `..\batch\batch_handler.py` | Code chạy trong Lambda batch. `lambda_handler` (điểm vào), `load_params` (đọc params, nhớ trong container), `download_user` (tải `.plt` song song), `build_result` (nội dung file kết quả). |
-| `..\batch\run_batch.ps1` | Bước 6: gọi Lambda batch cho mọi cặp (user, model), đồng bộ hoặc `-Async`, ghi log `batch\runs\`, đếm file mới, lưu biên bản `results/_runs/`. |
+| `..\batch\run_batch.ps1` | Bước 6: gọi Lambda batch cho mọi cặp (user, model), đồng bộ hoặc `-Async`, ghi log `batch\runs\`, đếm file mới, lưu biên bản `results/_runs/`, rồi tự đo drift trên GPS trong S3 và đẩy CloudWatch (bỏ qua: `-SkipDrift`). |
 | `cognito_users.ps1` | Bước 7b: tạo hoặc cập nhật tài khoản Cognito cho mọi user GeoLife (`userNNN@example.com`, 182 tài khoản) và `admin@example.com`, đặt mật khẩu chính thức, thêm admin vào nhóm `admin`. |
 | `..\registry_sync\registry_sync_handler.py` | Code của Lambda đồng bộ registry: khi một version đổi trạng thái duyệt trên SageMaker, tìm version Approved (nhiều bản thì bản đổi gần nhất thắng, không có bản nào thì giữ nguyên) và ghi `results/_default.json`. Hạ tầng ở `terraform\registry_sync.tf`. |
 | `registry\register_models.py` | Bước 7: đăng ký version vào SageMaker Model Registry (`register`, `list`, `default`), duyệt version mặc định và ghi `results/_default.json` (`set-default`). |

@@ -15,6 +15,8 @@
 #   .\batch\run_batch.ps1 -Model dbscan-v2               chỉ một model
 # Đây là batch để PHỤC VỤ, nên không chia validation / test và không bỏ user bị loại: chia tập chỉ dùng
 # cho đánh giá trong notebooks (data\split\users.csv, D19). Danh sách user lấy từ thư mục GPS trên máy.
+# Chạy xong không lỗi và có dbscan-v2 thì tự đo drift trên GPS thật trong S3 (115 user mốc) và đẩy CloudWatch;
+# bỏ qua bằng -SkipDrift, và không đo khi -DryRun. Đo lỗi chỉ cảnh báo, không làm hỏng batch.
 # Log: batch\runs\run_<giờ>\runs.csv (mỗi lần gọi một dòng) và các file payload / phản hồi.
 param(
     [string[]]$Model = @("heuristic-v1", "dbscan-v2"),
@@ -22,7 +24,8 @@ param(
     [string[]]$OnlyUsers,
     [switch]$DryRun,        # chạy pipeline nhưng không ghi S3
     [switch]$WriteEmpty,    # ghi cả file cho user không ra home/office (mặc định bỏ qua, API trả 404)
-    [switch]$Async          # gọi bất đồng bộ; tự bật -WriteEmpty
+    [switch]$Async,         # gọi bất đồng bộ; tự bật -WriteEmpty
+    [switch]$SkipDrift      # không đo drift sau batch
 )
 . "$PSScriptRoot\..\deploy\common.ps1"
 if ($Async) { $WriteEmpty = [switch]$true }
@@ -109,7 +112,7 @@ function Get-NewResultCount([string]$M) {
 }
 
 # ---- Vòng chính: luôn giữ tối đa $Concurrency lần gọi đang chạy ----
-$running = @(); $done = 0; $failed = 0
+$running = @(); $done = 0; $failed = 0; $complete = $true
 while ($queue.Count -gt 0 -or $running.Count -gt 0) {
     while ($queue.Count -gt 0 -and $running.Count -lt $Concurrency) { $running += Start-Invoke ($queue.Dequeue()) }
     Start-Sleep -Seconds 2
@@ -134,6 +137,7 @@ if ($Async) {
         $dlqText = ""
         if ($dlqUrl) { $dlqText = "  lỗi trong DLQ=" + (Aws sqs get-queue-attributes --queue-url $dlqUrl --attribute-names ApproximateNumberOfMessages --query Attributes.ApproximateNumberOfMessages --output text) }
         Write-Host ((Get-Date -Format "HH:mm:ss") + "  " + ($parts -join "  ") + $dlqText)
+        $complete = $all
         if ($all) { break }
         Start-Sleep -Seconds 15
     }
@@ -150,3 +154,17 @@ $manifest = [ordered]@{ run_at = $startUtc + "Z"; users = $users.Count; models =
 $mf = Join-Path $PWD "$dir/manifest.json"
 [IO.File]::WriteAllText($mf, ($manifest | ConvertTo-Json -Compress))
 Aws s3 cp $mf "s3://$Bucket/results/_runs/$(Split-Path $dir -Leaf).json" --only-show-errors
+
+# ---- Đo drift trên dữ liệu thật rồi đẩy CloudWatch (mốc chỉ có cho dbscan-v2). Lỗi ở đây chỉ cảnh báo. ----
+if ($SkipDrift) { Write-Host "Bỏ qua đo drift (-SkipDrift)." }
+elseif ($Model -notcontains "dbscan-v2") { Write-Host "Không đo drift: mốc chỉ có cho dbscan-v2, lần chạy này không có model đó." }
+elseif ($failed -gt 0 -or -not $complete) { Write-Warning "Không đo drift: batch còn lỗi hoặc chưa đủ kết quả." }
+else {
+    Write-Step "Đo drift trên GPS thật trong S3 (khoảng 3 đến 5 phút)"
+    try {
+        python -m src.drift.push_metrics --from-s3 --push
+        if ($LASTEXITCODE -ne 0) { throw "python trả mã lỗi $LASTEXITCODE" }
+        Write-Host "ĐÃ ĐO DRIFT và đẩy CloudWatch (HomeOffice/Drift, dbscan-v2)." -ForegroundColor Green
+    } catch { Write-Warning "Chưa đo được drift (batch vẫn xong): $_" }
+    $global:LASTEXITCODE = 0
+}

@@ -1,5 +1,0 @@
-,psi_points_per_day,psi_night_share,psi_median_gap_s,filtered_rate_diff_pts,home_rate_diff_pts
-50%,0.013,0.005,0.032,0.388,1.739
-95%,0.045,0.017,0.112,0.893,6.087
-99%,0.078,0.026,0.16,1.342,8.696
-max,0.094,0.036,0.227,1.791,9.565

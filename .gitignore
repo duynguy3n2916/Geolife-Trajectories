@@ -60,6 +60,5 @@ notes/ket_qua_do_sync_async.md
 notes/ket_qua_drift.md
 notes/hinh_cp3/
 
-# ---- Kết quả drift có toạ độ nhà của user (chỉ trên máy) ----
-reports/drift/reference_dbscan-v2.csv
-reports/drift/experiment_users_dbscan-v2.csv
+# ---- Kết quả drift (notebook 16, run_drift_test, push_metrics): sinh lại được, có toạ độ nhà của user, chỉ trên máy ----
+reports/drift/

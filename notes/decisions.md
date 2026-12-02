@@ -154,7 +154,7 @@ Vì sao EMF: không phải gọi `PutMetricData` trong request (không tăng đ�
 - **Ngưỡng và vai trò:** `PsiPointsPerDay` 0,05 (alarm); `PsiNightShare` 0,02 (alarm); `FilteredDiffPts` 1,0 điểm % (chênh % điểm bị lọc, alarm); `PsiMedianGap` 0,12 và `PctHomeChanged` chỉ để tham khảo, không làm alarm.
 - **Thí nghiệm tiêm drift** (sửa dữ liệu GeoLife thật: giảm tần suất ghi, cộng giờ, bỏ điểm đêm, thêm nhiễu toạ độ, ghép hai user giả chuyển nhà; kèm lần không sửa làm đối chứng): mỗi số đo alarm kêu ngay ở mức nhẹ nhất của loại drift của nó, không sửa thì không kêu. Ngoại lệ: nhiễu toạ độ 20 m không làm kêu dù 9% user đổi home.
 - **Vì sao bỏ alarm `PctHomeChanged`:** chia ngày chẵn / lẻ khi không có drift đã có 37% user dời home > 200 m, nên ngưỡng 5% không dùng được.
-- **Alarm:** 3 alarm, không gửi SNS (chỉ hiện trên dashboard), `treat_missing_data = ignore` vì số đo chỉ có khi có batch. Số đo đẩy lên bằng tay (`push_metrics.py` sau mỗi lần batch), đã thử alarm kêu được.
+- **Alarm:** 3 alarm, không gửi SNS (chỉ hiện trên dashboard), `treat_missing_data = ignore` vì số đo chỉ có khi có batch. Từ 2026-12-01, `run_batch.ps1` tự đo và đẩy sau batch không lỗi có `dbscan-v2` (trừ `-DryRun`, `-SkipDrift`): luôn đo đủ 115 user mốc trên GPS thật trong S3, kể cả khi chỉ chạy vài user, vì ngưỡng chỉ đúng cho cả nhóm. Đo lỗi chỉ cảnh báo. Đã thử alarm kêu được (đẩy bằng tay).
 - **Hạn chế:** ngưỡng chọn và thí nghiệm làm trên cùng 115 user; bootstrap cùng user cho ngưỡng thấp hơn nhiều so với chia đôi ngẫu nhiên (0,17 / 0,32); chỉ đo drift đầu vào, không đo độ đúng (A13).
 
 ### D33. Không chạy batch theo lịch
@@ -164,6 +164,6 @@ Vì sao EMF: không phải gọi `PutMetricData` trong request (không tăng đ�
 
 ### D34. Ngoài phạm vi đồ án
 - Lịch chạy batch: EventBridge (cron) → SQS → Lambda batch, khi có dữ liệu mới liên tục (D33).
-- Lambda `drift_check` tự chạy sau mỗi batch (thay bước `push_metrics.py` bằng tay), kèm alarm "drift không chạy" khi thiếu số quá lâu.
+- Lambda `drift_check` tự chạy sau mỗi batch (thay bước `run_batch.ps1` đo trên máy dev), kèm alarm "drift không chạy" khi thiếu số quá lâu.
 - Rollback canary tự động theo alarm; shadow deployment để so hai model khi không có nhãn.
 - Cờ chuyển nhà (`home_moved`) và kết quả theo thời gian thay vì một home cho cả dữ liệu (D18, A17).
